@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the production movement path twice and compare exact F1 traces."""
+"""Compare movement against frozen code with four explicit steering fixes."""
 import filecmp
 import os
 import re
@@ -11,6 +11,40 @@ repo = Path(__file__).resolve().parents[1]
 lib = repo.parent / "libacfutils"
 controller_ref = "72a329537104c93b432859cc1600136f653aa187"
 driving_ref = "c202b4377869a1fe370ab1ac9760709f911621ce"
+reviewed_ref = "6f6e14ebe22d870282fe81e837f642b8abf4b03f"
+
+
+def steering_reference_bp(src):
+    """Apply only the four approved steering corrections to a frozen oracle."""
+    changes = {
+        "turn_nosewheel": [("if (speed < bp_ls.tug->pos.spd)",
+                            "if (fabs(speed) < fabs(bp_ls.tug->pos.spd))")],
+        "tug_speed": [("vect2_t u = hdg2dir(dr_getf(&drs.tire_steer_cmd));",
+                       "double steer;\n"
+                       "    VERIFY3S(dr_getvf(&drs.tire_steer_cmd, &steer, bp.acf.nw_i, 1), ==, 1);\n"
+                       "    vect2_t u = hdg2dir(steer);")],
+        "nearing_end": [("nearing_end(void)",
+                        "nearing_end(const vehicle_pos_t *pos)"),
+                       ("end2acf = vect2_sub(bp.cur_pos.pos, seg->end_pos);",
+                        "/* Match the fixed-axle position used for route segment completion. */\n"
+                        "    vect2_t fixed_pos = bp.veh.use_rear_pos ? vect2_add(pos->pos,\n"
+                        "        vect2_scmul(hdg2dir(pos->hdg), bp.veh.fixed_z_off)) : pos->pos;\n"
+                        "    end2acf = vect2_sub(fixed_pos, seg->end_pos);")],
+        "bp_run_push": [("nearing_end()", "nearing_end(&corr_pos)")],
+    }
+    for name, replacements in changes.items():
+        old = body = function(src, name)
+        for before, after in replacements:
+            assert body.count(before) == 1, (name, before)
+            body = body.replace(before, after)
+        src = src.replace(old, body)
+    return src
+
+
+def steering_reference_driving(src):
+    old = "rel_hdg(next->start_hdg, next->end_hdg),"
+    assert src.count(old) == 1
+    return src.replace(old, "fabs(rel_hdg(next->start_hdg, next->end_hdg)),")
 
 
 def source(file, ref=None):
@@ -56,7 +90,8 @@ def protection():
         bp_fini bp_stop bp_complete bp_state_init recon_handler bp_run_push
         bp_request_pause bp_request_resume pb_step_pushing pb_step_stopping
         turn_nosewheel push_at_speed tug_pos_update draw_tugs telemetry_record
-        telemetry_begin_frame telemetry_start_impl telemetry_refresh_speed_limits""".split())
+        telemetry_begin_frame telemetry_start_impl telemetry_refresh_speed_limits
+        nearing_end tug_speed""".split())
     for name in re.findall(r"^(?:static\s+)?(?:void|bool_t|double|float|int|"
                            r"vect2_t|vehicle_pos_t)\s+(\w+)\([^;{}]*\)\s*\{",
                            base, re.M):
@@ -64,6 +99,20 @@ def protection():
             assert function(now, name) == function(base, name), name
     for path in ("fast_brake_handoff.h", "bp_cam.c"):
         assert source(path) == source(path, controller_ref), path
+    corrected = steering_reference_bp(base)
+    for name in ("nearing_end", "tug_speed"):
+        assert function(now, name) == function(corrected, name), name
+    # Keep the production change allowlist exact, including all brake owners
+    # and both heading-integration owners. Do not move the frozen baseline.
+    assert now == steering_reference_bp(source("bp.c", reviewed_ref))
+    assert source("driving.c") == steering_reference_driving(source("driving.c", reviewed_ref))
+    old_helper = source("pushback_motion_force.h", reviewed_ref)
+    assert source("pushback_motion_force.h") == old_helper.replace(
+        "/* Preserve the original signed comparison, including its reverse asymmetry. */",
+        "/* Compare magnitudes so reverse motion receives the same steering damping. */").replace(
+        "return (limited < speed_ref ? steer * (limited / speed_ref) : steer);",
+        "return (fabs(limited) < fabs(speed_ref) ?\n"
+        "        steer * (limited / speed_ref) : steer);")
     writer = r"\b(?:brakes_set|bp_fast_brake_handoff_reset|dr_set\w*)\s*\([^;]*;"
     for name in ("bp_run", "pb_step_stopping", "recon_handler", "bp_complete"):
         protected = lambda s: [x for x in re.findall(writer, function(s, name))
@@ -83,8 +132,8 @@ def protection():
         vehicle, source("driving.h", driving_ref), re.S).group()
 
 
-def prepare(temp, ref, seeded):
-    bp, bh, tug, th, drv = (source(n, ref) for n in
+def prepare(temp, ref, seeded, steering_fixed=True):
+    bp, bh, tug, th, drv = (source(n, ref if steering_fixed else reviewed_ref) for n in
                              ("bp.c", "bp.h", "tug.c", "tug.h", "driving.c"))
     if seeded:
         # Only this uninitialized caller local is seeded in the separate
@@ -92,12 +141,18 @@ def prepare(temp, ref, seeded):
         body = function(bp, "bp_run_push")
         assert ref == controller_ref and body.count("bool_t decel;") == 1
         bp = bp.replace(body, body.replace("bool_t decel;", "bool_t decel = B_FALSE;"))
+    if ref and steering_fixed:
+        bp = steering_reference_bp(bp)
+        drv = steering_reference_driving(drv)
     for header in ("driving.h", "pushback_speed.h", "telemetry.h"):
         (temp / header).write_text(source(header, ref))
     (temp / "telemetry.c").write_text(source("telemetry.c", ref))
     names = """veh_pos2fixed_pos drive_on_line next_seg_speed straight_run_speed
         turn_run_speed turn_run drive_segs ang_vel_speed_limit""".split()
-    historical = definitions(source("driving.c", driving_ref), names)
+    historical_source = source("driving.c", driving_ref)
+    if steering_fixed:
+        historical_source = steering_reference_driving(historical_source)
+    historical = definitions(historical_source, names)
     historical = re.sub(r"\b(" + "|".join(names) + r")\b",
                         lambda m: "reference_" + m.group(), historical)
     # Include the real helper closure, including route lookahead, not a
@@ -150,6 +205,8 @@ def prepare(temp, ref, seeded):
     (temp / "speed_controller.inc").write_text("\n".join((
         function(source("cfg.cpp", ref), "bp_pushback_speed_factor"),
         definitions(tug, tug_names), definitions(bp, roots))))
+    if not steering_fixed:
+        (temp / "pushback_motion_force.h").write_text(source("pushback_motion_force.h", reviewed_ref))
 
 
 def run():
@@ -157,12 +214,15 @@ def run():
     with tempfile.TemporaryDirectory(prefix="bpb-motion-") as tmp:
         traces = []
         prefixes = []
-        for label, ref, seeded in (("72a3295-raw", controller_ref, False),
-                                   ("72a3295-crawl-defined", controller_ref, True),
-                                   ("candidate", None, False)):
+        baseline = Path(tmp) / "accepted-curves.txt"
+        for label, ref, seeded, fixed in (
+                ("6f6e14e-unmodified", None, False, False),
+                ("72a3295-raw", controller_ref, False, True),
+                ("72a3295-crawl-defined", controller_ref, True, True),
+                ("candidate", None, False, True)):
             temp = Path(tmp) / label
             temp.mkdir()
-            prepare(temp, ref, seeded)
+            prepare(temp, ref, seeded, fixed)
             binary, trace = temp / "controller", temp / "f1.trace"
             extra_sources = []
             if not ref:
@@ -177,14 +237,17 @@ def run():
                 "-Werror", "-DDEBUG", "-D_GNU_SOURCE", "-DAPL=0", "-DIBM=0", "-DLIN=1",
                 "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1", "-DBP_ENABLE_RUNTIME_TELEMETRY=1",
                 f"-DFROZEN={int(bool(ref))}", f"-I{temp}", f"-I{repo / 'src'}",
+                f"-DSTEERING_FIXED={int(fixed)}",
                 f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
                 str(repo / "tests/pushback_speed_test.c"), str(lib / "src/list.c"),
                 str(temp / "telemetry.c"), f"-I{repo / 'tests'}", *extra_sources,
                 "-lm", "-o", str(binary)], check=True)
             prefix = temp / "defined-prefix.trace"
-            subprocess.run([str(binary), str(temp), str(trace), str(prefix)], check=True)
-            prefixes.append(prefix)
-            if label != "72a3295-raw":
+            env = dict(os.environ, BP_STEERING_BASELINE=str(baseline))
+            subprocess.run([str(binary), str(temp), str(trace), str(prefix)], check=True, env=env)
+            if fixed:
+                prefixes.append(prefix)
+            if fixed and label != "72a3295-raw":
                 traces.append(trace.read_bytes())
         assert prefixes[0].stat().st_size and all(filecmp.cmp(prefixes[0], p, shallow=False)
             for p in prefixes[1:]), (

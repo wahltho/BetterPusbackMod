@@ -127,7 +127,7 @@ main(void)
                 near(bp_motion_turn_increment(spd, circ, yaw_rate * f * dt,
                     dt, f), ref);
                 near(bp_motion_limited_steer(side * 30, spd, spd / 2),
-                    side * (dir > 0 ? 15 : 30));
+                    side * 15);
             }
         }
     }

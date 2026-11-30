@@ -17,6 +17,8 @@ static void reset_controller(double factor, bool_t backward, double length)
     memset(&bp, 0, sizeof(bp)); memset(&drs, 0, sizeof(drs));
     memset(&bp_telem, 0, sizeof(bp_telem)); memset(&tug, 0, sizeof(tug));
     memset(&push_manual, 0, sizeof(push_manual));
+    indexed_steering = B_FALSE;
+    memset(gear_steering, 0, sizeof(gear_steering));
     bp_started = B_TRUE; cfg_ignore_park_break = parking_brake = B_FALSE;
     coupled = slave_mode = fast_handling = op_complete = B_FALSE;
     bp.step = PB_STEP_STARTING; bp.step_start_t = 90;
@@ -472,16 +474,40 @@ static void closed_loop_tests(const char *trace, const char *prefix)
         (void)base;
 #endif
     }
+#if !FROZEN
+    /* Preserve the deployed acceptance bounds, not a now-improved 1x target.
+     * The baseline executable is the unchanged reviewed commit, not an
+     * oracle with the fixes applied. A 1x improvement must not masquerade
+     * as a new 2x regression (or hide an actual regression against baseline). */
+    const char *baseline_path = getenv("BP_STEERING_BASELINE");
+    assert(baseline_path != NULL);
+    FILE *baseline = fopen(baseline_path, STEERING_FIXED ? "r" : "w");
+    assert(baseline != NULL);
+#endif
     for (size_t r = 0; r < sizeof(curved_routes)/sizeof(curved_routes[0]); r++)
     for (int cadence = 0; cadence < 5; cadence++) {
         curved_result_t ref = curved_route_trip(&curved_routes[r], 1, cadence, out);
 #if !FROZEN
+        double accepted_error = ref.end_error;
+#if STEERING_FIXED
+        assert(fscanf(baseline, "%la", &accepted_error) == 1);
+        assert(ref.end_error <= accepted_error + 1e-9);
+#else
+        fprintf(baseline, "%a\n", accepted_error);
+#endif
         for (double f = 1.5; f <= 2; f += 0.5) {
             curved_result_t fast = curved_route_trip(&curved_routes[r], f, cadence, NULL);
+            double previous_error = fast.end_error;
+#if STEERING_FIXED
+            assert(fscanf(baseline, "%la", &previous_error) == 1);
+            assert(fast.end_error <= previous_error + 1e-9);
+#else
+            fprintf(baseline, "%a\n", previous_error);
+#endif
             assert(fast.time < ref.time);
             /* Compare endpoint errors, not offsets from a possibly imperfect
              * reference stop. Allow half a metre for the faster stop. */
-            assert(fast.end_error <= ref.end_error + 0.5);
+            assert(fast.end_error <= accepted_error + 0.5);
             if (!curved_routes[r].turn_first)
                 assert(fast.heading_error <= 1.0);
             else
@@ -491,5 +517,8 @@ static void closed_loop_tests(const char *trace, const char *prefix)
         (void)ref;
 #endif
     }
+#if !FROZEN
+    assert(fclose(baseline) == 0);
+#endif
     assert(fclose(raw) == 0 && fclose(out) == 0 && !pose_misses);
 }

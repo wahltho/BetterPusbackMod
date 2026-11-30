@@ -78,12 +78,23 @@ static int config_storage, *bp_conf = &config_storage;
 static double config_factor = 1;
 static const char *config_text;
 static bool_t config_readable = B_TRUE;
-static double dr_getf(const double *v) { return *v; }
+static bool_t indexed_steering;
+static double gear_steering[10];
+static double dr_getf(const double *v)
+{ return indexed_steering && v == &drs.tire_steer_cmd ? gear_steering[0] : *v; }
 static int dr_geti(const double *v) { return (int)*v; }
 static void dr_setf(double *v, double x) { assert(isfinite(x)); *v = x; }
 static void dr_seti(double *v, int x) { *v = x; }
 static int dr_getvf(const double *v, double *x, int i, int n)
-{ (void)i; assert(n == 1); *x = *v; return n; }
+{
+    assert(n == 1);
+    if (indexed_steering && v == &drs.tire_steer_cmd) {
+        assert(i >= 0 && i < 10); *x = gear_steering[i];
+    } else {
+        *x = *v;
+    }
+    return n;
+}
 static int dr_getvi(const double *v, int *x, int i, int n)
 { (void)i; assert(n == 1); *x = (int)*v; return n; }
 static void dr_setvf(double *v, const double *x, int i, int n)
@@ -98,7 +109,12 @@ static void dr_setvf(double *v, const double *x, int i, int n)
         quaternion_writes++;
         return;
     }
-    (void)i; assert(n == 1 && isfinite(*x)); *v = (float)*x;
+    assert(n == 1 && isfinite(*x));
+    if (indexed_steering && v == &drs.tire_steer_cmd) {
+        assert(i >= 0 && i < 10); gear_steering[i] = (float)*x;
+    } else {
+        *v = (float)*x;
+    }
 }
 static bool_t pbrake_is_set(void) { return parking_brake; }
 static void brakes_set(bool_t set)
@@ -269,6 +285,9 @@ static void parity_tests(void)
 #include "motion_lifecycle_fixture.h"
 #include "speed_controller.inc"
 #include "motion_lifecycle_test.h"
+#if !FROZEN && STEERING_FIXED
+#include "steering_regression.h"
+#endif
 #if !FROZEN
 static void check_emitted_limits(double expected_fwd, double expected_rev)
 {
@@ -319,6 +338,9 @@ int main(int argc, char **argv)
     parity_tests();
     reference_traces(argv[2]);
 #if !FROZEN
+#if STEERING_FIXED
+    steering_regression_tests();
+#endif
     assert(route_envelope_cases() == 0);
     lifecycle_tests();
     telemetry_transition_tests();

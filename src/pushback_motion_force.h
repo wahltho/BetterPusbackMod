@@ -85,11 +85,12 @@ bp_motion_turn_increment(double speed_ref, double circumference,
     return (rate_ref * (dt * factor));
 }
 
-/* Preserve the original signed comparison, including its reverse asymmetry. */
+/* Compare magnitudes so reverse motion receives the same steering damping. */
 static inline double
 bp_motion_limited_steer(double steer, double speed_ref, double limited)
 {
-    return (limited < speed_ref ? steer * (limited / speed_ref) : steer);
+    return (fabs(limited) < fabs(speed_ref) ?
+        steer * (limited / speed_ref) : steer);
 }
 
 #endif
