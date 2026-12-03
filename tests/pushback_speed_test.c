@@ -19,6 +19,13 @@ static int telemetry_enabled = 1;
 #undef BP_ENABLE_RUNTIME_TELEMETRY
 #define BP_ENABLE_RUNTIME_TELEMETRY telemetry_enabled
 #include "telemetry.h"
+#if BP_TEST_TRACE_HOOKS
+#include "trace.h"
+static FILE *runtime_actions;
+static void trace_sample(FILE *out);
+static void trace_begin_frame(void) { bp_trace_begin(); }
+static void trace_record_frame(void) { if (runtime_actions) trace_sample(runtime_actions); }
+#endif
 #define BP_PLUGIN_VERSION "test"
 #define TELEMETRY_SAMPLE_HZ 10
 #define BP_ERROR_LOG ""
@@ -335,6 +342,10 @@ static void telemetry_transition_tests(void)
 int main(int argc, char **argv)
 {
     assert(argc == 4); bp_xpdir = argv[1];
+#if BP_TEST_TRACE_HOOKS
+    runtime_actions = fopen(getenv("BP_TRACE_ACTIONS"), "wb"); assert(runtime_actions);
+    assert(bp_trace_set_enabled(atoi(getenv("BP_TRACE_SWITCH"))) == atoi(getenv("BP_TRACE_SWITCH")));
+#endif
     parity_tests();
     reference_traces(argv[2]);
 #if !FROZEN
@@ -347,5 +358,9 @@ int main(int argc, char **argv)
 #endif
     closed_loop_tests(argv[2], argv[3]);
     printf("Verified %u frozen driving cases\n", parity_cases);
+#if BP_TEST_TRACE_HOOKS
+    bp_trace_shutdown();
+    fclose(runtime_actions);
+#endif
     return 0;
 }

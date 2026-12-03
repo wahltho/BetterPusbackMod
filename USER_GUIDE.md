@@ -225,13 +225,21 @@ CSV segment so its metadata stays correct across automatic/manual switches.
 
 The default-off **Legacy route recall** preference selects the original
 position/heading route cache in either interface. The empty planner recalls
-the nearest compatible route within 30 metres and 10 degrees automatically,
+the nearest compatible route within 1 metre and 1 degree automatically,
 without a gate-slot selection/replacement dialog. It does not replace an
 already prepared in-session plan. Routes are saved at pre-planned pushback
 start or once a late plan is accepted. Emergency Tow, slave and manual-push
 save exclusions remain. Calling the tug retains a completed pre-plan when
 this option is enabled. The original cache and the newer gate slots are
 separate: Legacy route recall never writes the newer slots.
+
+Both recall and replacement compare the aircraft's origin and heading with
+the saved route's start, using the same inclusive 1 metre / 1 degree limits.
+Saving preserves routes outside those limits, including nearby stands. If
+there is no compatible route, the empty planner stays empty for manual
+planning; routes are not shifted to fit a different starting position. A
+route removed by an older version must be planned again. These limits apply
+to the on-disk cache, not to an already prepared in-session plan.
 
 With Legacy route recall disabled, the upstream slot workflow below is
 unchanged.

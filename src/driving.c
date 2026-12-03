@@ -37,6 +37,9 @@
 
 #include "driving.h"
 #include "xplane.h"
+/* BP_TRACE_BEGIN */
+#include "trace.h"
+/* BP_TRACE_END */
 
 #define    SEG_TURN_MULT        0.9    /* leave 10% for oversteer */
 #define    MIN_TURN_RADIUS        1.5    /* in case the aircraft is tiny */
@@ -427,6 +430,10 @@ drive_on_line(const vehicle_pos_t *pos, const vehicle_t *veh,
     *speed_out = speed;
 
     *last_mis_hdg = mis_hdg;
+/* BP_TRACE_BEGIN */
+    bp_trace_route(mis_hdg, rhdg, overcorrecting, steer, speed,
+        line_start.x, line_start.y, line_hdg, fixed_pos.x, fixed_pos.y);
+/* BP_TRACE_END */
 }
 
 static double
@@ -1134,8 +1141,10 @@ route_load(geo_pos2_t start_pos, double start_hdg, list_t *segs) {
 
 static bool_t
 legacy_route_matches(const route_t *route, const route_t *anchor) {
-    return (vect3_dist(route->pos_ecef, anchor->pos_ecef) <= 30 &&
-        fabs(rel_hdg(route->hdg, anchor->hdg)) <= 10);
+    /* Recall and replacement must not cross into a neighboring stand. */
+    return (isfinite(route->hdg) && isfinite(anchor->hdg) &&
+        vect3_dist(route->pos_ecef, anchor->pos_ecef) <= 1.0 &&
+        fabs(rel_hdg(route->hdg, anchor->hdg)) <= 1.0);
 }
 
 static route_t *
@@ -1143,7 +1152,7 @@ legacy_route_find(avl_tree_t *table, const route_t *anchor) {
     route_t *best = NULL;
     double best_distance = INFINITY;
 
-    /* Keep 1.14's strict AVL ordering; apply 1.13 tolerances separately. */
+    /* Keep 1.14's strict AVL ordering; apply the pose limits separately. */
     for (route_t *route = avl_first(table); route != NULL;
         route = AVL_NEXT(table, route)) {
         double distance = vect3_dist(route->pos_ecef, anchor->pos_ecef);

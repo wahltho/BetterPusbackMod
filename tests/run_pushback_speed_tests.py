@@ -5,7 +5,10 @@ import os
 import re
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
+from trace_source import without_trace
+from legacy_route_source import with_legacy_pose_limits
 
 repo = Path(__file__).resolve().parents[1]
 lib = repo.parent / "libacfutils"
@@ -47,9 +50,10 @@ def steering_reference_driving(src):
     return src.replace(old, "fabs(rel_hdg(next->start_hdg, next->end_hdg)),")
 
 
-def source(file, ref=None):
+def source(file, ref=None, traced=False):
     if ref is None:
-        return (repo / "src" / file).read_text()
+        text = (repo / "src" / file).read_text()
+        return text if traced else without_trace(text)
     return subprocess.check_output(["git", "show", f"{ref}:src/{file}"],
                                    cwd=repo, text=True)
 
@@ -105,7 +109,8 @@ def protection():
     # Keep the production change allowlist exact, including all brake owners
     # and both heading-integration owners. Do not move the frozen baseline.
     assert now == steering_reference_bp(source("bp.c", reviewed_ref))
-    assert source("driving.c") == steering_reference_driving(source("driving.c", reviewed_ref))
+    assert source("driving.c") == with_legacy_pose_limits(
+        steering_reference_driving(source("driving.c", reviewed_ref)))
     old_helper = source("pushback_motion_force.h", reviewed_ref)
     assert source("pushback_motion_force.h") == old_helper.replace(
         "/* Preserve the original signed comparison, including its reverse asymmetry. */",
@@ -132,8 +137,8 @@ def protection():
         vehicle, source("driving.h", driving_ref), re.S).group()
 
 
-def prepare(temp, ref, seeded, steering_fixed=True):
-    bp, bh, tug, th, drv = (source(n, ref if steering_fixed else reviewed_ref) for n in
+def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
+    bp, bh, tug, th, drv = (source(n, ref if steering_fixed else reviewed_ref, traced) for n in
                              ("bp.c", "bp.h", "tug.c", "tug.h", "driving.c"))
     if seeded:
         # Only this uninitialized caller local is seeded in the separate
@@ -214,17 +219,26 @@ def run():
     with tempfile.TemporaryDirectory(prefix="bpb-motion-") as tmp:
         traces = []
         prefixes = []
+        action_traces = []
         baseline = Path(tmp) / "accepted-curves.txt"
-        for label, ref, seeded, fixed in (
-                ("6f6e14e-unmodified", None, False, False),
-                ("72a3295-raw", controller_ref, False, True),
-                ("72a3295-crawl-defined", controller_ref, True, True),
-                ("candidate", None, False, True)):
+        for label, ref, seeded, fixed, observed in (
+                ("6f6e14e-unmodified", None, False, False, False),
+                ("72a3295-raw", controller_ref, False, True, False),
+                ("72a3295-crawl-defined", controller_ref, True, True, False),
+                ("candidate", None, False, True, False),
+                ("trace-off", None, False, True, True),
+                ("trace-on", None, False, True, True)):
             temp = Path(tmp) / label
             temp.mkdir()
-            prepare(temp, ref, seeded, fixed)
+            prepare(temp, ref, seeded, fixed, observed)
             binary, trace = temp / "controller", temp / "f1.trace"
             extra_sources = []
+            if observed:
+                trace_object = temp / "trace.o"
+                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-pthread",
+                    f"-I{repo / 'src'}", f"-I{lib / 'src'}", "-c",
+                    str(repo / "src/trace.cpp"), "-o", str(trace_object)], check=True)
+                extra_sources += [str(trace_object), "-pthread", "-lc++" if sys.platform == "darwin" else "-lstdc++"]
             if not ref:
                 # Exercise the owner's optional route-list tests against the
                 # same production lookahead and list library as the controller.
@@ -238,13 +252,19 @@ def run():
                 "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1", "-DBP_ENABLE_RUNTIME_TELEMETRY=1",
                 f"-DFROZEN={int(bool(ref))}", f"-I{temp}", f"-I{repo / 'src'}",
                 f"-DSTEERING_FIXED={int(fixed)}",
+                f"-DBP_TEST_TRACE_HOOKS={int(observed)}",
                 f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
                 str(repo / "tests/pushback_speed_test.c"), str(lib / "src/list.c"),
                 str(temp / "telemetry.c"), f"-I{repo / 'tests'}", *extra_sources,
                 "-lm", "-o", str(binary)], check=True)
             prefix = temp / "defined-prefix.trace"
             env = dict(os.environ, BP_STEERING_BASELINE=str(baseline))
+            if observed:
+                actions = temp / "actions.trace"
+                env.update(BP_TRACE_ACTIONS=str(actions), BP_TRACE_SWITCH=str(int(label == "trace-on")))
             subprocess.run([str(binary), str(temp), str(trace), str(prefix)], check=True, env=env)
+            if observed:
+                action_traces.append(actions)
             if fixed:
                 prefixes.append(prefix)
             if fixed and label != "72a3295-raw":
@@ -253,6 +273,9 @@ def run():
             for p in prefixes[1:]), (
             "1x differs on defined prefixes from untouched 72a3295")
         assert traces[0] and traces[1]
+        assert action_traces[0].stat().st_size and filecmp.cmp(*action_traces, shallow=False), \
+            "Controller action traces differ with runtime tracing off/on"
+        print("Runtime tracing off/on: identical production controller action traces")
         if traces[0] != traces[1]:
             rows = [t.decode().splitlines() for t in traces]
             for i, (original, candidate) in enumerate(zip(*rows), 1):

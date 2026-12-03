@@ -60,7 +60,7 @@ call_tug = xplane[xplane.index("bool_t keep_legacy_plan ="):
 assert "bp_get_interface_mode" not in call_tug
 assert "bp_fast_ground_handling" not in call_tug
 
-# Keep the existing cache APIs unchanged; Classic uses its tolerant wrappers.
+# Keep the existing cache APIs unchanged; Legacy uses separate pose limits.
 driving = (repo / "src/driving.c").read_text()
 original = subprocess.check_output(
     ["git", "show", "v1.13:src/driving.c"], cwd=repo, text=True)
