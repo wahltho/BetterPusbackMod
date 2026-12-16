@@ -15,8 +15,9 @@ package and its published compatibility notes.
 2. Back up the current `BetterPushback` plugin folder and any saved route data.
 3. Copy the complete release `BetterPushback` folder into
    `X-Plane/Resources/plugins`.
-4. Start X-Plane and load the aircraft at a stand. Ground Operations opens
-   automatically when BetterPushback connects to the simulator.
+4. Start X-Plane and load the aircraft at a stand. If the Ground Operations
+   interface is selected, its saved presentation is restored. A previously
+   hidden window stays hidden; use the show/hide command to open it again.
 
 Do not copy only the `.xpl` binary. Tug objects, sounds, configuration files,
 the wing walker, and supporting resources are part of the plugin.
@@ -62,20 +63,24 @@ happening.
 - **Pop-out:** Use the pop-out control to move Ground Operations into a native
   operating-system window, including another display.
 - **Hidden:** Use the X control or the show/hide command. Hiding the window does
-  not cancel the operation. The window remains hidden for the current session
-  until the pilot shows it again, but opens automatically at the next simulator
-  start.
+  not cancel the operation. The window remains hidden until the pilot shows it
+  again, including after a simulator restart.
 
-At simulator start, Ground Operations is visible while the aircraft is stopped
-on the ground. Outside an active operation, it automatically hides once the
+When not explicitly hidden, Ground Operations is visible while the aircraft is
+stopped on the ground. Outside an active operation, it automatically hides once the
 aircraft begins taxiing and restores when the aircraft stops. This applies to GA
 aircraft and airliners. Using the show command while moving is a manual override
 that keeps the window visible until the pilot hides it again.
 
 Positions are remembered by window mode, monitor, and side. If a saved display
 is removed or resized, the window is recovered into a visible area. Ground
-Operations always opens in the compact presentation at simulator start,
-regardless of its last presentation.
+Operations restores the last compact, expanded, or hidden presentation at
+simulator start. A first installation defaults to the compact presentation.
+
+Preferences are grouped into **User interface**, **Settings related to the
+current aircraft**, **Miscellaneous**, and **Audio settings** tabs. The display
+language list includes separate traditional and simplified Chinese options;
+simplified Chinese includes translated planner icons and ground-crew audio.
 
 The Preferences window provides **Standard**, **Large**, and **Extra large**
 Ground Operations sizes. The selected size scales the complete compact rail or

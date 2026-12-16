@@ -27,6 +27,7 @@ def function(source, name):
 repo = Path(__file__).resolve().parent.parent
 cfg = (repo / "src/cfg.cpp").read_text()
 xp = (repo / "src/xplane.c").read_text()
+controller = (repo / "src/bp.c").read_text()
 assert "save_disabled(bp_started)" in cfg
 assert "const bool save_blocked = !preferences_save_allowed(save_disabled);" in cfg
 assert cfg.count("if (save_blocked)") == 2
@@ -38,6 +39,8 @@ with tempfile.TemporaryDirectory(prefix="bpb-reload-safety-") as temp:
         function(xp, "bp_do_reload"), function(xp, "bp_sched_reload"),
         function(cfg, "bp_conf_set_save_enabled"),
         function(cfg, "SettingsWindow::SaveConfig"),
+        function(controller, "gnd_stopped_drs_find"),
+        function(controller, "acf_on_gnd_stopped"),
     ]))
     binary = temp / "reload-safety"
     subprocess.run([os.environ.get("CXX", "c++"), "-x", "c++", "-std=c++11",

@@ -590,7 +590,7 @@ public:
     {
         const char *lang= NULL;
         (void)conf_get_str(bp_conf, "lang", &lang);
-        use_chinese_font = (lang && strcmp(lang, "zh") == 0);
+        use_chinese_font = (lang && strncmp(lang, "zh", 2) == 0);
 
         SetWindowTitle(_("BetterPushback Ground Operations"));
         apply_presentation_contract();
@@ -1304,6 +1304,8 @@ load_preferences(void)
 {
     int saved_mode = GROUND_OPS_WINDOW_FLOAT;
     int saved_size = GROUND_OPS_UI_SIZE_STANDARD;
+    int saved_presentation = GROUND_OPS_PRESENTATION_ORB;
+    int saved_last_visible = GROUND_OPS_PRESENTATION_ORB;
 
     /* Interface selection is owned by xplane.c and survives UI reinitialization. */
     captions_enabled = B_TRUE;
@@ -1316,8 +1318,18 @@ load_preferences(void)
         saved_size = GROUND_OPS_UI_SIZE_STANDARD;
     }
     ground_ops_ui_size_set(static_cast<ground_ops_ui_size_t>(saved_size));
-    presentation = GROUND_OPS_PRESENTATION_ORB;
-    last_visible_presentation = presentation;
+    (void)conf_get_i(bp_conf, "ground_ops_presentation",
+        &saved_presentation);
+    (void)conf_get_i(bp_conf, "ground_ops_last_visible_presentation",
+        &saved_last_visible);
+    presentation = ground_ops_startup_presentation(saved_presentation,
+        saved_last_visible);
+    last_visible_presentation =
+        (saved_last_visible == GROUND_OPS_PRESENTATION_ORB ||
+        saved_last_visible == GROUND_OPS_PRESENTATION_PANEL) ?
+        static_cast<ground_ops_presentation_t>(saved_last_visible) :
+        (presentation == GROUND_OPS_PRESENTATION_HIDDEN ?
+        GROUND_OPS_PRESENTATION_ORB : presentation);
     if (conf_get_i(bp_conf, "ground_ops_window_mode", &saved_mode) &&
         ground_ops_window_mode_valid(saved_mode)) {
         window_mode = static_cast<ground_ops_window_mode_t>(saved_mode);
@@ -1737,10 +1749,8 @@ process_action(UiAction action)
             apply_presentation_geometry(GROUND_OPS_PRESENTATION_PANEL, true);
         break;
     case UiAction::RestoreStartupPresentation:
-        if (presentation == GROUND_OPS_PRESENTATION_ORB)
-            (void)create_window(GROUND_OPS_PRESENTATION_ORB);
-        else
-            (void)create_window(GROUND_OPS_PRESENTATION_PANEL);
+        if (presentation != GROUND_OPS_PRESENTATION_HIDDEN)
+            (void)create_window(presentation);
         break;
     case UiAction::Hide:
         hide_window("hidden");
@@ -1930,10 +1940,8 @@ ground_ops_ui_init(void)
         return (B_TRUE);
 
     load_preferences();
-    /* Startup is always visible in the compact presentation, including for a
-     * first install or a prior session that ended with the window hidden. This
-     * is not a pilot visibility override, so the legacy ground-speed gate can
-     * still hide the window while taxiing. */
+    /* Restore the saved presentation, including hidden. On a first install,
+     * default to the compact presentation without a pilot visibility override. */
     manual_visibility_override = B_FALSE;
     bp_ui_click_init();
     disconnect_tug_cmd = XPLMFindCommand("BetterPushback/disconnect");

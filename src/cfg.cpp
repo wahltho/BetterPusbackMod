@@ -61,7 +61,8 @@ static bool_t inited = B_FALSE;
 bool_t setup_view_callback_is_alive = B_FALSE;
 
 #define MAIN_WINDOW_W 800
-#define MAIN_WINDOW_H 900
+#define TABS_HEIGHT 300
+#define MAIN_WINDOW_H (TABS_HEIGHT + 200)
 
 #define ROUNDED 8.0f
 #define TOOLTIP_BG_COLOR ImVec4(0.2f, 0.3f, 0.8f, 1.0f)
@@ -73,7 +74,7 @@ bool_t setup_view_callback_is_alive = B_FALSE;
 
 #define COPYRIGHT1                                                             \
   "BetterPushback " BP_PLUGIN_VERSION                                          \
-  "       © 2017-" COPYRIGHT_YEAR " S.Kiselkov, Robwell, O.Butler,  Ezsimulations. All rights reserved."
+  "       © 2017-" COPYRIGHT_YEAR " S.Kiselkov, Robwell, O.Butler,  Ezsimulations, Wahltho. All rights reserved."
 #define COPYRIGHT2                                                             \
   "BetterPushback is open-source software. See COPYING for more information."
 
@@ -243,7 +244,8 @@ comboList_t_ language_list_[] = {{_("X-Plane's language"), B_FALSE, "xp_l"},
                                  {"Português", B_FALSE, "pt"},
                                  {"Português do Brasil", B_FALSE, "pt_BR"},
                                  {"Русский", B_FALSE, "ru"},
-                                 {"中文", B_TRUE, "zh"}};
+                                 {"繁體中文", B_TRUE, "zh"},
+                                 {"简体中文", B_TRUE, "zh_CN"}};
 
 comboList_t language_list = {language_list_, IM_ARRAYSIZE(language_list_),
                              "##lang_list", 0};
@@ -413,7 +415,7 @@ void SettingsWindow::LoadConfig(void) {
         break;
       }
     }
-    is_chinese = (strcmp(lang, "zh") == 0);
+    is_chinese = (strncmp(lang, "zh", 2) == 0);
   }
 
   lang_pref = LANG_PREF_MATCH_REAL;
@@ -726,246 +728,245 @@ void SettingsWindow::buildInterface() {
   float tableWidth = ImGui::GetContentRegionAvail().x;
   float combowithWidth = tableWidth * 0.45f;
 
-  if (ImGui::BeginTable("##main_table", 2, ImGuiTableFlags_SizingStretchSame,
-                        ImVec2(tableWidth, 0))) {
+  if (ImGui::BeginTabBar("MyTabBar")) {
+    // Tab 1
+    if (ImGui::BeginTabItem(_("User interface"))) {
+      ImGui::BeginChild("FixedHeightArea1", ImVec2(0, TABS_HEIGHT), true);
+      if (ImGui::BeginTable("##main_table", 2,
+                            ImGuiTableFlags_SizingStretchSame,
+                            ImVec2(tableWidth, 0))) {
 
-    ImGui::TableNextRow();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
 
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("User interface"));
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("User interface"));
 
-    if (is_chinese) {
-      ImGui::PopFont();
-    }
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&language_list)) {
-      conf_set_str(bp_conf, "lang",
-                   language_list.combo_list[language_list.selected].value);
-    }
-    if (is_chinese) {
-      ImGui::PushFont(ImgWindow::fontChinese);
-    }
-    ImGui::TableNextRow();
+        if (is_chinese) {
+          ImGui::PopFont();
+        }
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&language_list)) {
+          conf_set_str(bp_conf, "lang",
+                       language_list.combo_list[language_list.selected].value);
+        }
+        if (is_chinese) {
+          ImGui::PushFont(ImgWindow::fontChinese);
+        }
+        ImGui::TableNextRow();
 
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Pushback interface"));
-    Tooltip(_(pushback_interface_tooltip));
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Pushback interface"));
+        Tooltip(_(pushback_interface_tooltip));
 
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&pushback_interface_list)) {
-      bp_interface_mode_t requested = bp_interface_mode_normalize(
-          pushback_interface_list.selected);
-      if (bp_set_interface_mode(requested)) {
-        pushback_interface_mode = requested;
-      } else {
-        pushback_interface_mode = bp_get_interface_mode();
-        pushback_interface_list.selected = pushback_interface_mode;
-      }
-    }
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&pushback_interface_list)) {
+          bp_interface_mode_t requested =
+              bp_interface_mode_normalize(pushback_interface_list.selected);
+          if (bp_set_interface_mode(requested)) {
+            pushback_interface_mode = requested;
+          } else {
+            pushback_interface_mode = bp_get_interface_mode();
+            pushback_interface_list.selected = pushback_interface_mode;
+          }
+        }
 
+        ImGui::TableNextRow();
 
-    ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Ground crew audio"));
+        Tooltip(_(crew_language_tooltip));
 
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Ground crew audio"));
-    Tooltip(_(crew_language_tooltip));
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&crew_lang_list)) {
+          conf_set_i(bp_conf, "lang_pref", crew_lang_list.selected);
+        }
 
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&crew_lang_list)) {
-      conf_set_i(bp_conf, "lang_pref", crew_lang_list.selected);
-    }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Ground crew audio volume"));
+        Tooltip(_(ground_crew_audio_volume_tooltip));
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Ground crew audio volume"));
-    Tooltip(_(ground_crew_audio_volume_tooltip));
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        float temp = bp_ground_crew_audio_volume * 100.0f;
+        if (ImGui::SliderFloat("##ground_crew_audio_volume", &temp, 10, 100,
+                               "%.0f %%")) {
+          bp_ground_crew_audio_volume = temp / 100.0f;
+          conf_set_f(bp_conf, "ground_crew_audio_volume",
+                     bp_ground_crew_audio_volume);
+        }
 
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    float temp = bp_ground_crew_audio_volume * 100.0f;
-    if (ImGui::SliderFloat("##ground_crew_audio_volume", &temp, 10, 100,
-                         "%.0f %%")) {
-                         bp_ground_crew_audio_volume = temp / 100.0f; 
-      conf_set_f(bp_conf, "ground_crew_audio_volume",
-                         bp_ground_crew_audio_volume);
-    }
+        if (monitor_list.list_size) {
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::Text("%s", _("User interface on monitor #"));
+          Tooltip(_(monitor_tooltip));
 
+          ImGui::TableNextColumn();
+          ImGui::SetNextItemWidth(combowithWidth);
+          if (comboList(&monitor_list)) {
+            conf_set_i(bp_conf, "monitor_id", monitor_list.selected - 1);
+          }
+        }
 
-    if (monitor_list.list_size) {
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::Text("%s", _("User interface on monitor #"));
-      Tooltip(_(monitor_tooltip));
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+        ImGui::TableNextRow();
 
-      ImGui::TableNextColumn();
-      ImGui::SetNextItemWidth(combowithWidth);
-      if (comboList(&monitor_list)) {
-        conf_set_i(bp_conf, "monitor_id", monitor_list.selected - 1);
-      }
-    }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImVec2 rowMin = ImGui::GetItemRectMin();
+        ImGui::Text("%s", _("Ground Operations interface"));
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+        // Draw bottom border for the first row
+        // ImVec2 rowMin = ImGui::GetItemRectMin();
+        ImVec2 rowMax = ImGui::GetItemRectMax();
+        ImVec2 rowBottomStart =
+            ImVec2(rowMin.x,
+                   rowMax.y); // Start point of the border (bottom of the row)
+        ImVec2 rowBottomEnd =
+            ImVec2(rowMax.x, rowMax.y); // End point of the border
 
+        ImGui::GetWindowDrawList()->AddLine(
+            rowBottomStart, rowBottomEnd, LINE_COLOR,
+            LINE_THICKNESS); // White line, 1.0f thickness
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    ImGui::TableNextRow();
+        if (bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::BeginDisabled();
+          ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
+                              ImGui::GetStyle().Alpha *
+                                  BUTTON_DISABLED); // Reduce button opacity
+        }
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImVec2 rowMin = ImGui::GetItemRectMin();
-    ImGui::Text("%s", _("Ground Operations interface"));
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    // Draw bottom border for the first row
-    // ImVec2 rowMin = ImGui::GetItemRectMin();
-    ImVec2 rowMax = ImGui::GetItemRectMax();
-    ImVec2 rowBottomStart = ImVec2(
-        rowMin.x, rowMax.y); // Start point of the border (bottom of the row)
-    ImVec2 rowBottomEnd = ImVec2(rowMax.x, rowMax.y); // End point of the border
+        ImGui::TableNextRow();
 
-    ImGui::GetWindowDrawList()->AddLine(
-        rowBottomStart, rowBottomEnd, LINE_COLOR,
-        LINE_THICKNESS); // White line, 1.0f thickness
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Ground Operations interface size"));
+        Tooltip(_(ground_ops_ui_size_tooltip));
 
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&ground_ops_ui_size_list)) {
+          ground_ops_ui_size = ground_ops_ui_size_list.selected;
+          conf_set_i(bp_conf, "ground_ops_ui_size", ground_ops_ui_size);
+          ground_ops_ui_set_size(
+              static_cast<ground_ops_ui_size_t>(ground_ops_ui_size));
+        }
 
-    if (bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-      ImGui::BeginDisabled();
-      ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
-            ImGui::GetStyle().Alpha *
-            BUTTON_DISABLED); // Reduce button opacity
-    }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Auto-expand for pilot actions"));
+        Tooltip(_(ground_ops_auto_expand_tooltip));
 
-    ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##ground_ops_auto_expand_actions",
+                            (bool *)&auto_expand_actions)) {
+          (void)conf_set_b(bp_conf, "ground_ops_auto_expand_actions",
+                           auto_expand_actions);
+          ground_ops_ui_set_auto_expand_actions(auto_expand_actions);
+        }
 
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Ground Operations interface size"));
-    Tooltip(_(ground_ops_ui_size_tooltip));
-
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&ground_ops_ui_size_list)) {
-      ground_ops_ui_size = ground_ops_ui_size_list.selected;
-      conf_set_i(bp_conf, "ground_ops_ui_size", ground_ops_ui_size);
-      ground_ops_ui_set_size(
-          static_cast<ground_ops_ui_size_t>(ground_ops_ui_size));
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Auto-expand for pilot actions"));
-    Tooltip(_(ground_ops_auto_expand_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##ground_ops_auto_expand_actions",
-                        (bool *)&auto_expand_actions)) {
-      (void)conf_set_b(bp_conf, "ground_ops_auto_expand_actions",
-                        auto_expand_actions);
-      ground_ops_ui_set_auto_expand_actions(auto_expand_actions);
-    }
-
-
-  ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Button click volume"));
-    Tooltip(_("Ground Operations button clicks only. 0% mutes clicks.\n"
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Button click volume"));
+        Tooltip(
+            _("Ground Operations button clicks only. 0% mutes clicks.\n"
               "Changes apply immediately; use Save preferences to keep them.\n"
               "Release the slider to preview the selected volume."));
 
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    float click_percent = static_cast<float>(bp_ui_click_get_volume() * 100.0);
-    if (ImGui::SliderFloat("##ground_ops_click_volume", &click_percent, 0, 100,
-                          "%.0f %%",
-                          ImGuiSliderFlags_AlwaysClamp)) {
-      bp_ui_click_set_volume(click_percent / 100.0);
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        float click_percent =
+            static_cast<float>(bp_ui_click_get_volume() * 100.0);
+        if (ImGui::SliderFloat("##ground_ops_click_volume", &click_percent, 0,
+                               100, "%.0f %%", ImGuiSliderFlags_AlwaysClamp)) {
+          bp_ui_click_set_volume(click_percent / 100.0);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit())
+          bp_ui_click_play();
+
+        if (bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::PopStyleVar();
+          ImGui::EndDisabled();
+        }
+
+        ImGui::EndTable();
+      }
+      ImGui::EndChild();
+      ImGui::EndTabItem();
     }
-    if (ImGui::IsItemDeactivatedAfterEdit())
-      bp_ui_click_play();
+    if (ImGui::BeginTabItem(_("Settings related to the current aircraft"))) {
+      ImGui::BeginChild("FixedHeightArea2", ImVec2(0, TABS_HEIGHT), true);
+      if (ImGui::BeginTable("##aircraft_settings", 2,
+                            ImGuiTableFlags_SizingStretchSame,
+                            ImVec2(tableWidth, 0))) {
 
-    if (bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-    ImGui::PopStyleVar();
-    ImGui::EndDisabled();
-  }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
 
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Auto disconnect when done"));
+        Tooltip(_(disco_when_done_tooltip));
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##disco_when_done_cbox",
+                            (bool *)&disco_when_done)) {
+          conf_set_b_per_acf((char *)"disco_when_done", disco_when_done);
+        }
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    rowMin = ImGui::GetItemRectMin();
-    ImGui::Text("%s", _("Settings related to the current aircraft"));
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    // Draw bottom border for the first row
-    // ImVec2 rowMin = ImGui::GetItemRectMin();
-    rowMax = ImGui::GetItemRectMax();
-    rowBottomStart = ImVec2(
-        rowMin.x, rowMax.y); // Start point of the border (bottom of the row)
-    rowBottomEnd = ImVec2(rowMax.x, rowMax.y); // End point of the border
+        /*  Disabling for now, feature not enough mature
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Per aircraft settings are global"));
+        Tooltip(_(per_aircraft_is_global_tooltip));
 
-    ImGui::GetWindowDrawList()->AddLine(
-        rowBottomStart, rowBottomEnd, LINE_COLOR,
-        LINE_THICKNESS); // White line, 1.0f thickness
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##per_aircraft_is_global", (bool
+        *)&per_aircraft_is_global)) { conf_set_b(bp_conf, (char
+        *)"per_aircraft_is_global", per_aircraft_is_global);
+          initPerAircraftSettings();
+        } */
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Ignore check parking brake is set"));
+        Tooltip(_(ignore_park_brake_tooltip));
 
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Auto disconnect when done"));
-    Tooltip(_(disco_when_done_tooltip));
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##ignore_check_park_cbox",
+                            (bool *)&ignore_park_brake)) {
+          conf_set_b_per_acf((char *)"ignore_park_brake", ignore_park_brake);
+        }
 
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##disco_when_done_cbox", (bool *)&disco_when_done)) {
-      conf_set_b_per_acf((char *)"disco_when_done", disco_when_done);
-    }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Doors/GPU/ASU check"));
+        Tooltip(_(doors_check_tooltip));
 
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&doors_check_list)) {
+          conf_set_i_per_acf((char *)"doors_check", doors_check_list.selected);
+        }
 
-    /*  Disabling for now, feature not enough mature  
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Per aircraft settings are global"));
-    Tooltip(_(per_aircraft_is_global_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##per_aircraft_is_global", (bool *)&per_aircraft_is_global)) {
-      conf_set_b(bp_conf, (char *)"per_aircraft_is_global", per_aircraft_is_global);
-      initPerAircraftSettings();
-    } */
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Ignore check parking brake is set"));
-    Tooltip(_(ignore_park_brake_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##ignore_check_park_cbox",
-                        (bool *)&ignore_park_brake)) {
-      conf_set_b_per_acf((char *)"ignore_park_brake", ignore_park_brake);
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Doors/GPU/ASU check"));
-    Tooltip(_(doors_check_tooltip));
-
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&doors_check_list)) {
-      conf_set_i_per_acf((char *)"doors_check", doors_check_list.selected);
-    }
-
-    if (!bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-      ImGui::BeginDisabled();
-      ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
-            ImGui::GetStyle().Alpha *
-            BUTTON_DISABLED); // Reduce button opacity
-    }
+        if (!bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::BeginDisabled();
+          ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
+                              ImGui::GetStyle().Alpha *
+                                  BUTTON_DISABLED); // Reduce button opacity
+        }
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::Text("%s", _("Hide the magic squares"));
@@ -984,246 +985,250 @@ void SettingsWindow::buildInterface() {
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(combowithWidth);
         if (ImGui::SliderInt("##magic_position", &magic_squares_height, 20, 80,
-                            "%d %%", ImGuiSliderFlags_AlwaysClamp)) {
+                             "%d %%", ImGuiSliderFlags_AlwaysClamp)) {
           conf_set_i_per_acf((char *)"magic_squares_height",
-                            magic_squares_height);
+                             magic_squares_height);
           bp_request_legacy_magic_squares_reposition();
         }
-    if (!bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-    ImGui::PopStyleVar();
-    ImGui::EndDisabled();
+        if (!bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::PopStyleVar();
+          ImGui::EndDisabled();
+        }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("ACF Plugin Exclusion (Experimental)"));
+        Tooltip(_(plugin_acf_tooltip));
+
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&plg_acf_list)) {
+          if (plg_acf_list.selected == 0) {
+            conf_set_str_per_acf((char *)"plg_acf_to_exclude", NULL);
+          } else {
+            conf_set_str_per_acf(
+                (char *)"plg_acf_to_exclude",
+                (char *)plg_acf_list.combo_list[plg_acf_list.selected].value);
+          }
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+        ImGui::TableNextRow();
+
+        ImGui::EndTable();
+      }
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
+
+    if (ImGui::BeginTabItem(_("Miscellaneous"))) {
+      ImGui::BeginChild("FixedHeightArea3", ImVec2(0, TABS_HEIGHT), true);
+      if (ImGui::BeginTable("##Miscellaneous", 2,
+                            ImGuiTableFlags_SizingStretchSame,
+                            ImVec2(tableWidth, 0))) {
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+
+        ImGui::TableNextRow();
+        if (!bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::BeginDisabled();
+          ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
+                              ImGui::GetStyle().Alpha *
+                                  BUTTON_DISABLED); // Reduce button opacity
+        }
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Hide the magic squares"));
+        Tooltip(_(hide_magic_squares_tooltip));
+
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&hide_magic_squares_global_list)) {
+          (void)conf_set_i(bp_conf, "hide_magic_squares_global",
+                           hide_magic_squares_global_list.selected);
+        }
+        if (!bp_interface_mode_uses_legacy_magic_squares(
+                static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
+          ImGui::PopStyleVar();
+          ImGui::EndDisabled();
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Display marshaller"));
+        Tooltip(_(display_marshaller_tooltip));
+
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##display_marshaller",
+                            (bool *)&display_marshaller)) {
+          (void)conf_set_b(bp_conf, "display_marshaller", display_marshaller);
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Legacy route recall"));
+        Tooltip(_(legacy_routes_tooltip));
+        ImGui::TableNextColumn();
+        (void)ImGui::Checkbox("##legacy_route_recall", (bool *)&legacy_routes);
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Fast Ground Handling"));
+        Tooltip(_(fast_ground_handling_tooltip));
+        ImGui::TableNextColumn();
+        (void)ImGui::Checkbox("##fast_ground_handling",
+                              (bool *)&fast_ground_handling);
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Pushback speed"));
+        Tooltip(_(pushback_speed_tooltip));
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        const char *speed_choices[] = {_("Normal (1x)"), _("1.5x"), _("2x")};
+        (void)ImGui::Combo("##pushback_time_factor", &pushback_speed_selection,
+                           speed_choices, 3);
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Always connect the tug first"));
+        Tooltip(_(always_connect_tug_first_tooltip));
+
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##always_connect_cbox",
+                            (bool *)&always_connect_tug_first)) {
+          (void)conf_set_b(bp_conf, "always_connect_tug_first",
+                           always_connect_tug_first);
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Tug starts near the aircraft"));
+        Tooltip(_(tug_starts_next_plane_tooltip));
+
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox("##tug_starts_next_plane",
+                            (bool *)&tug_starts_next_plane)) {
+          (void)conf_set_b(bp_conf, "tug_starts_next_plane",
+                           tug_starts_next_plane);
+        }
+
+        /*
+            if (!tug_starts_next_plane) {
+              ImGui::BeginDisabled();
+              tug_auto_start = B_FALSE;
+              (void)conf_set_b(bp_conf, "tug_auto_start", tug_auto_start);
+            }
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("%s", _("Tug called by activating the beacon"));
+            Tooltip(_(tug_auto_start_tooltip));
+
+            ImGui::TableNextColumn();
+            if (ImGui::Checkbox("##tug_auto_start", (bool *)&tug_auto_start))
+           { (void)conf_set_b(bp_conf, "tug_auto_start", tug_auto_start);
+            }
+            if (!tug_starts_next_plane) {
+              ImGui::EndDisabled();
+            }
+        */
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Eye Tracker Plugin Exclusion"));
+        Tooltip(_(eye_tracker_tooltip));
+
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&plg_list)) {
+          if (plg_list.selected == 0) {
+            conf_set_str(bp_conf, "plg_to_exclude", NULL);
+          } else {
+            conf_set_str(bp_conf, "plg_to_exclude",
+                         plg_list.combo_list[plg_list.selected].value);
+          }
+        }
+
+        if (xp11_only) {
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::Text("%s", _("Hide default X-Plane 11 tug"));
+          Tooltip(_(hide_xp11_tug_tooltip));
+
+          ImGui::TableNextColumn();
+          bool hide_ = !dont_hide;
+          if (ImGui::Checkbox("##hide_xp11_tug_cbox", (bool *)&hide_)) {
+            hide_ = !hide_;
+            conf_set_b(bp_conf, "dont_hide_xp11_tug", hide_);
+          }
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+        ImGui::TableNextRow();
+        ImGui::EndTable();
+      }
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem(_("Audio settings"))) {
+      ImGui::BeginChild("FixedHeightArea4", ImVec2(0, TABS_HEIGHT), true);
+      if (ImGui::BeginTable("##audio_settings", 2,
+                            ImGuiTableFlags_SizingStretchSame,
+                            ImVec2(tableWidth, 0))) {
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Radio output device"));
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&radio_device_list)) {
+          if (radio_device_list.selected == 0) {
+            conf_set_str(bp_conf, "radio_device", NULL);
+          } else {
+            conf_set_str(
+                bp_conf, "radio_device",
+                radio_device_list.combo_list[radio_device_list.selected].value);
+          }
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text(" ");
+        ImGui::TableNextRow();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Sound output device"));
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(combowithWidth);
+        if (comboList(&sound_device_list)) {
+          if (sound_device_list.selected == 0) {
+            conf_set_str(bp_conf, "sound_device", NULL);
+          } else {
+            conf_set_str(
+                bp_conf, "sound_device",
+                sound_device_list.combo_list[sound_device_list.selected].value);
+          }
+        }
+
+        ImGui::EndTable();
+      }
+      ImGui::EndChild();
+      ImGui::EndTabItem();
+    }
+
+    // End the tab bar
+    ImGui::EndTabBar();
   }
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("ACF Plugin Exclusion (Experimental)"));
-    Tooltip(_(plugin_acf_tooltip));
-
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&plg_acf_list)) {
-      if (plg_acf_list.selected == 0) {
-        conf_set_str_per_acf((char *)"plg_acf_to_exclude", NULL);
-      } else {
-        conf_set_str_per_acf((char *)"plg_acf_to_exclude",
-            (char *)plg_acf_list.combo_list[plg_acf_list.selected].value);
-      }
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    ImGui::TableNextRow();
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    rowMin = ImGui::GetItemRectMin();
-    ImGui::Text("%s", _("Miscellaneous"));
-    ImGui::TableNextColumn();
-
-    ImGui::Text(" ");
-    rowMax = ImGui::GetItemRectMax();
-    // Draw bottom border for the first row
-    //   rowMin = ImGui::GetItemRectMin();
-    //   rowMax = ImGui::GetItemRectMax();
-    rowBottomStart = ImVec2(
-        rowMin.x, rowMax.y); // Start point of the border (bottom of the row)
-    rowBottomEnd = ImVec2(rowMax.x, rowMax.y); // End point of the border
-
-    ImGui::GetWindowDrawList()->AddLine(rowBottomStart, rowBottomEnd,
-                                        LINE_COLOR, LINE_THICKNESS);
-
-    if (!bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-      ImGui::BeginDisabled();
-      ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
-            ImGui::GetStyle().Alpha *
-            BUTTON_DISABLED); // Reduce button opacity
-    }
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::Text("%s", _("Hide the magic squares"));
-      Tooltip(_(hide_magic_squares_tooltip));
-
-      ImGui::TableNextColumn();
-      ImGui::SetNextItemWidth(combowithWidth);
-      if (comboList(&hide_magic_squares_global_list)) {
-        (void)conf_set_i(bp_conf,"hide_magic_squares_global", hide_magic_squares_global_list.selected);
-      }
-    if (!bp_interface_mode_uses_legacy_magic_squares(
-            static_cast<bp_interface_mode_t>(pushback_interface_mode))) {
-    ImGui::PopStyleVar();
-    ImGui::EndDisabled();
-  }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Display marshaller"));
-    Tooltip(_(display_marshaller_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##display_marshaller",
-                        (bool *)&display_marshaller)) {
-      (void)conf_set_b(bp_conf, "display_marshaller", display_marshaller);
-    }
-
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Legacy route recall"));
-    Tooltip(_(legacy_routes_tooltip));
-    ImGui::TableNextColumn();
-    (void)ImGui::Checkbox("##legacy_route_recall", (bool *)&legacy_routes);
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Fast Ground Handling"));
-    Tooltip(_(fast_ground_handling_tooltip));
-    ImGui::TableNextColumn();
-    (void)ImGui::Checkbox("##fast_ground_handling",
-                          (bool *)&fast_ground_handling);
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Pushback speed"));
-    Tooltip(_(pushback_speed_tooltip));
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    const char *speed_choices[] = {_("Normal (1x)"), _("1.5x"), _("2x")};
-    (void)ImGui::Combo("##pushback_time_factor", &pushback_speed_selection,
-                       speed_choices, 3);
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Always connect the tug first"));
-    Tooltip(_(always_connect_tug_first_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##always_connect_cbox",
-                        (bool *)&always_connect_tug_first)) {
-      (void)conf_set_b(bp_conf, "always_connect_tug_first",
-                       always_connect_tug_first);
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Tug starts near the aircraft"));
-    Tooltip(_(tug_starts_next_plane_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##tug_starts_next_plane",
-                        (bool *)&tug_starts_next_plane)) {
-      (void)conf_set_b(bp_conf, "tug_starts_next_plane", tug_starts_next_plane);
-    }
-
-/*
-    if (!tug_starts_next_plane) {
-      ImGui::BeginDisabled();
-      tug_auto_start = B_FALSE;
-      (void)conf_set_b(bp_conf, "tug_auto_start", tug_auto_start);
-    }
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Tug called by activating the beacon"));
-    Tooltip(_(tug_auto_start_tooltip));
-
-    ImGui::TableNextColumn();
-    if (ImGui::Checkbox("##tug_auto_start", (bool *)&tug_auto_start)) {
-      (void)conf_set_b(bp_conf, "tug_auto_start", tug_auto_start);
-    }
-    if (!tug_starts_next_plane) {
-      ImGui::EndDisabled();
-    }
-*/
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Eye Tracker Plugin Exclusion"));
-    Tooltip(_(eye_tracker_tooltip));
-
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&plg_list)) {
-      if (plg_list.selected == 0) {
-        conf_set_str(bp_conf, "plg_to_exclude", NULL);
-      } else {
-        conf_set_str(bp_conf, "plg_to_exclude",
-                     plg_list.combo_list[plg_list.selected].value);
-      }
-    }
-
-    if (xp11_only) {
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::Text("%s", _("Hide default X-Plane 11 tug"));
-      Tooltip(_(hide_xp11_tug_tooltip));
-
-      ImGui::TableNextColumn();
-      bool hide_ = !dont_hide;
-      if (ImGui::Checkbox("##hide_xp11_tug_cbox", (bool *)&hide_)) {
-        hide_ = !hide_;
-        conf_set_b(bp_conf, "dont_hide_xp11_tug", hide_);
-      }
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    ImGui::TableNextRow();
-
-    ImGui::TableNextColumn();
-    rowMin = ImGui::GetItemRectMin();
-    ImGui::Text("%s", _("Audio settings"));
-    ImGui::TableNextColumn();
-
-    ImGui::Text(" ");
-    rowMax = ImGui::GetItemRectMax();
-    // Draw bottom border for the first row
-    //   rowMin = ImGui::GetItemRectMin();
-    //   rowMax = ImGui::GetItemRectMax();
-    rowBottomStart = ImVec2(
-        rowMin.x, rowMax.y); // Start point of the border (bottom of the row)
-    rowBottomEnd = ImVec2(rowMax.x, rowMax.y); // End point of the border
-
-    ImGui::GetWindowDrawList()->AddLine(rowBottomStart, rowBottomEnd,
-                                        LINE_COLOR, LINE_THICKNESS);
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Radio output device"));
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&radio_device_list)) {
-      if (radio_device_list.selected == 0) {
-        conf_set_str(bp_conf, "radio_device", NULL);
-      } else {
-        conf_set_str(
-            bp_conf, "radio_device",
-            radio_device_list.combo_list[radio_device_list.selected].value);
-      }
-    }
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text(" ");
-    ImGui::TableNextRow();
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("%s", _("Sound output device"));
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(combowithWidth);
-    if (comboList(&sound_device_list)) {
-      if (sound_device_list.selected == 0) {
-        conf_set_str(bp_conf, "sound_device", NULL);
-      } else {
-        conf_set_str(
-            bp_conf, "sound_device",
-            sound_device_list.combo_list[sound_device_list.selected].value);
-      }
-    }
-
-    ImGui::EndTable();
-  }
-
   ImGui::Text(" ");
   const bool save_blocked = !preferences_save_allowed(save_disabled);
   if (save_blocked) {
@@ -1255,8 +1260,8 @@ void SettingsWindow::buildInterface() {
     }
   }
 
-  //CenterText("");
-  //CenterText(_(TOOLTIP_HINT));
+  CenterText("");
+  CenterText(_(TOOLTIP_HINT));
 
   ImGui::PopStyleVar();
 

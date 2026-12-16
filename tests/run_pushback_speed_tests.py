@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
+from upstream_reload_source import with_ground_check_reload_fix
 
 repo = Path(__file__).resolve().parents[1]
 lib = repo.parent / "libacfutils"
@@ -87,7 +88,8 @@ def constants(src, names):
 
 
 def protection():
-    now, base = source("bp.c"), source("bp.c", controller_ref)
+    now = source("bp.c")
+    base = with_ground_check_reload_fix(source("bp.c", controller_ref))
     # Explicit movement owners may change. All other original core functions
     # stay protected, including the entire STOPPED-to-release sequence.
     changed = set("""automatic_push_speed_limits bp_gather bp_start bp_run
@@ -108,7 +110,8 @@ def protection():
         assert function(now, name) == function(corrected, name), name
     # Keep the production change allowlist exact, including all brake owners
     # and both heading-integration owners. Do not move the frozen baseline.
-    assert now == steering_reference_bp(source("bp.c", reviewed_ref))
+    assert now == with_ground_check_reload_fix(
+        steering_reference_bp(source("bp.c", reviewed_ref)))
     assert source("driving.c") == with_legacy_pose_limits(
         steering_reference_driving(source("driving.c", reviewed_ref)))
     old_helper = source("pushback_motion_force.h", reviewed_ref)

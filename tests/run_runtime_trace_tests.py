@@ -8,6 +8,7 @@ import sys
 import tempfile
 from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
+from upstream_reload_source import with_ground_check_reload_fix
 
 repo = Path(__file__).resolve().parents[1]
 windows = sys.argv[1:] == ["--windows"]
@@ -27,6 +28,8 @@ for name in ("bp.c", "driving.c", "xplane.c"):
                                        cwd=repo, text=True)
     if name == "driving.c":
         baseline = with_legacy_pose_limits(baseline)
+    if name == "bp.c":
+        baseline = with_ground_check_reload_fix(baseline)
     assert without_trace(current) == baseline, name
 for name in ("fast_brake_handoff.h", "tug.c", "driving.h", "pushback_motion_force.h"):
     assert (repo / "src" / name).read_bytes() == subprocess.check_output(
@@ -79,4 +82,4 @@ with tempfile.TemporaryDirectory(prefix="bpb-trace-", dir=os.environ.get("TMPDIR
         assert all("XXXXXXXX" not in p.read_text() for p in files)
         assert all("must-not-repeat" not in p.read_text() for p in files)
         print(f"Runtime tracing {mode}: lifecycle, owned snapshots, quota, overflow and IO failure passed")
-print("Source strip: exact 6811a0a owner equivalence except approved Legacy cache predicate passed")
+print("Source strip: exact 6811a0a owner equivalence except approved Legacy cache and reload fix passed")

@@ -1,6 +1,8 @@
 /* This fixture compiles as C++ to exercise the real SettingsWindow method. */
 #include <cassert>
 #include <cstdio>
+#include <cmath>
+#include <cstring>
 #include "pushback_speed.h"
 
 typedef bool bool_t;
@@ -14,6 +16,23 @@ typedef int bp_interface_mode_t;
 #define BP_INTERFACE_MODE_CONFIG_KEY "interface_mode"
 #define BP_NW_CORE_RELOAD 1
 #define logMsg(...) ((void)0)
+#define _(text) (text)
+
+struct dr_t { const char *dr; double value; };
+static struct { dr_t onground_any, local_vx, local_vy, local_vz, gear_deploy; } drs;
+static unsigned finds;
+static void fdr_find(dr_t *ref, const char *name)
+{
+    ref->dr = name;
+    ref->value = (std::strstr(name, "onground_any") ||
+        std::strstr(name, "acf_gear_deploy")) ? 1 : 0;
+    finds++;
+}
+static double dr_getf(const dr_t *ref) { assert(ref->dr); return ref->value; }
+static int dr_geti(const dr_t *ref) { return static_cast<int>(dr_getf(ref)); }
+struct vect3_t { double x, y, z; };
+#define VECT3(x, y, z) (vect3_t{x, y, z})
+static double vect3_abs(vect3_t v) { return std::sqrt(v.x*v.x + v.y*v.y + v.z*v.z); }
 
 static bool bp_started, planner_open, pref_active, reload_rqst;
 static bool interface_mode_change_rqst, legacy_magic_squares_reposition_rqst;
@@ -66,6 +85,24 @@ static void reset()
 
 int main()
 {
+    /* A plugin reload can query ground status before bp_init resolves refs. */
+    assert(acf_on_gnd_stopped(NULL));
+    assert(finds == 5);
+    assert(acf_on_gnd_stopped(NULL));
+    assert(finds == 5);
+    const char *reason = NULL;
+    drs.onground_any.value = 0;
+    assert(!acf_on_gnd_stopped(&reason) && reason != NULL);
+    drs.onground_any.value = 1;
+    drs.local_vx.value = 1;
+    assert(!acf_on_gnd_stopped(NULL));
+    drs.local_vx.value = 0;
+    drs.gear_deploy.value = 0;
+    assert(!acf_on_gnd_stopped(NULL));
+    drs = {};
+    assert(acf_on_gnd_stopped(NULL));
+    assert(finds == 10); /* bp_init clears and re-resolves the lazy cache. */
+
     for (unsigned mask = 0; mask < 8; mask++) {
         reset();
         bp_started = mask & 1;
