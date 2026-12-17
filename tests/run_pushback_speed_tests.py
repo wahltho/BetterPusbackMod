@@ -10,6 +10,7 @@ from pathlib import Path
 from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
 from upstream_reload_source import with_ground_check_reload_fix
+from route_projection_source import without_route_projection
 
 repo = Path(__file__).resolve().parents[1]
 lib = repo.parent / "libacfutils"
@@ -112,7 +113,7 @@ def protection():
     # and both heading-integration owners. Do not move the frozen baseline.
     assert now == with_ground_check_reload_fix(
         steering_reference_bp(source("bp.c", reviewed_ref)))
-    assert source("driving.c") == with_legacy_pose_limits(
+    assert without_route_projection(source("driving.c")) == with_legacy_pose_limits(
         steering_reference_driving(source("driving.c", reviewed_ref)))
     old_helper = source("pushback_motion_force.h", reviewed_ref)
     assert source("pushback_motion_force.h") == old_helper.replace(

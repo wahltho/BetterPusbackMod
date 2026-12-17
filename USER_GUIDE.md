@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.1`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.2`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -22,6 +22,11 @@ before replacing this fork with an upstream package.
 The tracked `VERSION` file supplies both the binary identity and package name.
 Advance its numeric prefix only after reviewing a new upstream release;
 increment the `wahltho` revision for subsequent fork releases.
+
+Revision 2 corrects the terrain-height projection of recalled geographic routes.
+A conversion failure rejects the recalled route rather than loading a partial
+route. The existing 1 metre / 1 degree Legacy matching limits and parking-brake
+handoff are unchanged.
 
 ## 1. Install and open
 

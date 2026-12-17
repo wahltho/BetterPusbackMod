@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+from route_projection_source import without_route_projection
 
 
 def block(source, start):
@@ -60,12 +61,13 @@ call_tug = xplane[xplane.index("bool_t keep_legacy_plan ="):
 assert "bp_get_interface_mode" not in call_tug
 assert "bp_fast_ground_handling" not in call_tug
 
-# Keep the existing cache APIs unchanged; Legacy uses separate pose limits.
+# Only conversion/transaction changes; matching and saving stay unchanged.
 driving = (repo / "src/driving.c").read_text()
+pre_projection = without_route_projection(driving)
 original = subprocess.check_output(
     ["git", "show", "v1.13:src/driving.c"], cwd=repo, text=True)
 for name in ("route_load", "route_save"):
-    assert function(driving, name) == function(original, name), name
+    assert function(pre_projection, name) == function(original, name), name
 upstream = subprocess.check_output(
     ["git", "show", "v1.14:src/driving.c"], cwd=repo, text=True)
 assert block(driving, driving.index("static int\nroute_table_compar")) == block(
@@ -92,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-classic-routes-") as temp:
     (test_dir / "legacy_route_cache.inc").write_text("\n\n".join(
         function(driving, name) for name in (
             "legacy_route_matches", "legacy_route_find",
-            "route_save_legacy", "route_load_legacy")))
+            "route_save_legacy", "route_copy_local", "route_load_legacy")))
     binary = test_dir / "legacy-route-cache-test"
     subprocess.run([
         os.environ.get("CC", "cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",

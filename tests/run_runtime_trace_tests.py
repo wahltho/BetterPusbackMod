@@ -9,6 +9,8 @@ import tempfile
 from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
 from upstream_reload_source import with_ground_check_reload_fix
+from route_projection_source import (without_route_projection,
+                                     without_route_projection_header)
 
 repo = Path(__file__).resolve().parents[1]
 windows = sys.argv[1:] == ["--windows"]
@@ -28,12 +30,16 @@ for name in ("bp.c", "driving.c", "xplane.c"):
                                        cwd=repo, text=True)
     if name == "driving.c":
         baseline = with_legacy_pose_limits(baseline)
+        current = without_route_projection(current)
     if name == "bp.c":
         baseline = with_ground_check_reload_fix(baseline)
     assert without_trace(current) == baseline, name
 for name in ("fast_brake_handoff.h", "tug.c", "driving.h", "pushback_motion_force.h"):
-    assert (repo / "src" / name).read_bytes() == subprocess.check_output(
-        ["git", "show", f"6811a0a:src/{name}"], cwd=repo), name
+    current = (repo / "src" / name).read_text()
+    if name == "driving.h":
+        current = without_route_projection_header(current)
+    assert current == subprocess.check_output(
+        ["git", "show", f"6811a0a:src/{name}"], cwd=repo, text=True), name
 
 with tempfile.TemporaryDirectory(prefix="bpb-trace-", dir=os.environ.get("TMPDIR")) as tmp:
     tmp = Path(tmp)
@@ -82,4 +88,4 @@ with tempfile.TemporaryDirectory(prefix="bpb-trace-", dir=os.environ.get("TMPDIR
         assert all("XXXXXXXX" not in p.read_text() for p in files)
         assert all("must-not-repeat" not in p.read_text() for p in files)
         print(f"Runtime tracing {mode}: lifecycle, owned snapshots, quota, overflow and IO failure passed")
-print("Source strip: exact 6811a0a owner equivalence except approved Legacy cache and reload fix passed")
+print("Source strip: exact 6811a0a owner equivalence except approved Legacy cache, reload and projection fixes passed")
