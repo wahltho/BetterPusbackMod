@@ -22,6 +22,7 @@
 int bp_xp_ver = 12450;
 void log_impl(const char *file, int line, const char *fmt, ...)
 { (void)file; (void)line; (void)fmt; }
+void XPLMDebugString(const char *message) { (void)message; }
 #include "projection_geometry.inc"
 #include "projection_driving.inc"
 
