@@ -9,6 +9,20 @@ This guide describes the owner-review release candidate. Availability on a
 specific operating system or X-Plane version depends on the final release
 package and its published compatibility notes.
 
+### Fork version and upstream notifications
+
+This fork identifies itself as `v1.17-wahltho.1`. The numeric prefix records
+the latest reviewed upstream release; it does not claim complete upstream
+parity. In particular, the fork retains its independently maintained brake
+handoff. Upstream update notifications compare against that reviewed release,
+not an older ancestor Git tag or the fork suffix. Release 1.17 therefore does
+not trigger a notification, while a later release still does. Review its diff
+before replacing this fork with an upstream package.
+
+The tracked `VERSION` file supplies both the binary identity and package name.
+Advance its numeric prefix only after reviewing a new upstream release;
+increment the `wahltho` revision for subsequent fork releases.
+
 ## 1. Install and open
 
 1. Close X-Plane before replacing an existing plugin installation.

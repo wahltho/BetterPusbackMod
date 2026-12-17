@@ -1760,10 +1760,10 @@ void fetchGitVersion(void) {
     } else {
       parse_response(response.response, gitHubVersion.version);
       gitHubVersion.new_version_available =
-          bp_release_version_is_newer(gitHubVersion.version, BP_PLUGIN_VERSION);
+          bp_release_version_is_newer(gitHubVersion.version, BP_UPSTREAM_VERSION);
       logMsg(BP_INFO_LOG 
-          "current version %s / new available version %s / update available %s",
-          BP_PLUGIN_VERSION, gitHubVersion.version,
+          "current version %s / reviewed upstream %s / new available version %s / update available %s",
+          BP_PLUGIN_VERSION, BP_UPSTREAM_VERSION, gitHubVersion.version,
           gitHubVersion.new_version_available ? "true" : "false");
     }
 

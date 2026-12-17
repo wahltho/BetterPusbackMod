@@ -18,7 +18,7 @@
 # Some Cleanup's
 
 # Delivery File Name
-version=$(git describe --abbrev=0 --tags)
+version=$(< VERSION)
 version="${version//v/}"
 version="${version//V/}"
 

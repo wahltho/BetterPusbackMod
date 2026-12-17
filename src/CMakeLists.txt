@@ -135,13 +135,9 @@ add_definitions(-DPCRE2_CODE_UNIT_WIDTH=8 -DPCRE2_STATIC)
 add_definitions(-DLIBXML_STATIC)
 add_definitions("-DCHECK_RESULT_USED=__attribute__((warn_unused_result))")
 
-# Yes, we need to strip a trailing newline from command output. CMake is
-# "smart" like that...
-execute_process(COMMAND git describe --abbrev=0 --tags
-    OUTPUT_VARIABLE BP_PLUGIN_VERSION)
-string(REGEX REPLACE "\n$" "" BP_PLUGIN_VERSION "${BP_PLUGIN_VERSION}")
-
+include("${CMAKE_CURRENT_SOURCE_DIR}/plugin_version.cmake")
 add_definitions(-DBP_PLUGIN_VERSION="${BP_PLUGIN_VERSION}")
+add_definitions(-DBP_UPSTREAM_VERSION="${BP_UPSTREAM_VERSION}")
 add_definitions(-DXPLM200=1 -DXPLM210=1 -DXPLM300=1 -DXPLM301=1 -DXPLM303=1 -DXPLM400=1 -DXPLM411=1 -DXPLM420=1)
 if(APPLE)
 	add_definitions(-DAPL=1 -DIBM=0 -DLIN=0)

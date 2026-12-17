@@ -2,10 +2,17 @@
 #include <stdio.h>
 
 #include "release_version.h"
+#include "plugin_version_test.h"
 
 int
 main(void)
 {
+    assert(strcmp(BP_PLUGIN_VERSION, "v1.17-wahltho.1") == 0);
+    assert(!bp_release_version_is_newer("v1.17", BP_UPSTREAM_VERSION));
+    assert(!bp_release_version_is_newer("v1.17.0", BP_UPSTREAM_VERSION));
+    assert(!bp_release_version_is_newer("v1.16.2", BP_UPSTREAM_VERSION));
+    assert(bp_release_version_is_newer("v1.17.1", BP_UPSTREAM_VERSION));
+    assert(bp_release_version_is_newer("v1.18", BP_UPSTREAM_VERSION));
     assert(!bp_release_version_is_newer("v1.15", "v1.16"));
     assert(!bp_release_version_is_newer("v1.15", "beta1.16"));
     assert(!bp_release_version_is_newer("v1.16", "v1.16"));
