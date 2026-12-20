@@ -35,6 +35,9 @@
 #include <acfutils/math.h>
 #include <acfutils/safe_alloc.h>
 #include <acfutils/time.h>
+/* BP_TUG_SELECTION_BEGIN */
+#include <acfutils/intl.h>
+/* BP_TUG_SELECTION_END */
 
 #include "cfg.h"
 #include "driving.h"
@@ -935,6 +938,25 @@ tug_towbar_compatible(const tug_info_t *ti, double tirrad, unsigned gear_type)
             BP_BAR_RAD(ti->max_steer), BP_BAR_RAD(ti->bar.max_yaw)));
 }
 /* BP_TOWBAR_END */
+/* BP_TUG_SELECTION_BEGIN */
+static const char *
+tug_requested_model(void)
+{
+    const char *requested = bp_selected_tug_model();
+    if (requested == NULL || bp_coupling_active() || emergency_tow_is_active())
+        return (NULL);
+    return (requested);
+}
+
+const char *
+tug_unavailable_message(void)
+{
+    if (tug_requested_model() != NULL)
+        return (_("Selected tug model is unavailable or incompatible. "
+            "Select Automatic in BetterPushback preferences."));
+    return (_("Pushback failure: no suitable tug for your aircraft."));
+}
+/* BP_TUG_SELECTION_END */
 static tug_info_t *
 tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
                 const char *arpt, const char *airline, char **reason) {
@@ -945,12 +967,19 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
     tug_info_t *ti, *ti_oth;
     void *cookie = NULL;
     size_t cap = 0;
+/* BP_TUG_SELECTION_BEGIN */
+    const char *requested = tug_requested_model();
+/* BP_TUG_SELECTION_END */
 
     if (reason != NULL) {
         ASSERT3P(*reason, ==, NULL);
         append_format(reason, &cap, "ACF: mtow: %.0f nlg_len: %.2f "
                                     "tirrad: %.3f gear_type: %u icao: %s\n", mtow, ng_len,
                       tirrad, gear_type, arpt != NULL ? arpt : "(nil)");
+/* BP_TUG_SELECTION_BEGIN */
+        if (requested != NULL)
+            append_format(reason, &cap, "Requested tug: %s\n", requested);
+/* BP_TUG_SELECTION_END */
     }
 
     tugdir = mkpathname(bp_xpdir, bp_plugindir, "objects", "tugs", NULL);
@@ -974,6 +1003,10 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
         if ((dot = strrchr(de->d_name, '.')) == NULL ||
             strcmp(&dot[1], "tug") != 0)
             continue;
+/* BP_TUG_SELECTION_BEGIN */
+        if (requested != NULL && strcmp(de->d_name, requested) != 0)
+            continue;
+/* BP_TUG_SELECTION_END */
 
         tugpath = mkpathname(tugdir, de->d_name, NULL);
         ti = tug_info_read(tugpath, de->d_name, arpt, airline);
@@ -989,7 +1022,8 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
         }
 /* BP_TOWBAR_END */
         /* A debug flag means we always pick this tug. */
-        if (ti != NULL && (ti->anim_debug || ti->drive_debug ||
+        if (requested == NULL && ti != NULL &&
+            (ti->anim_debug || ti->drive_debug ||
                            ti->quick_debug)) {
             free(tugpath);
             goto out;
@@ -1032,6 +1066,10 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
         if (ti != NULL && ti->lift_type == LIFT_TOWBAR)
             tug_info_free(ti);
 /* BP_TOWBAR_END */
+/* BP_TUG_SELECTION_BEGIN */
+        else if (ti != NULL && requested != NULL)
+            tug_info_free(ti);
+/* BP_TUG_SELECTION_END */
         free(tugpath);
     }
     free(tugdir);
@@ -1446,8 +1484,7 @@ tug_alloc_auto(double mtow, double ng_len, double tirrad, unsigned gear_type,
                                      airline, &reason);
     if (ti == NULL) {
         logMsg(BP_ERROR_LOG "Failed to find a tug for you, reason:\n%s", reason);
-        XPLMSpeakString("Pushback failure: no suitable tug for "
-                        "your aircraft.");
+        XPLMSpeakString(tug_unavailable_message());
         free(reason);
         return (NULL);
     }

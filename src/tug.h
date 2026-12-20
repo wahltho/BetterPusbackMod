@@ -207,6 +207,9 @@ void tug_glob_fini(void);
 
 bool_t tug_available(double mtow, double ng_len, double tirrad,
                      unsigned gear_type, const char *arpt, const char *airline);
+/* BP_TUG_SELECTION_BEGIN */
+const char *tug_unavailable_message(void);
+/* BP_TUG_SELECTION_END */
 
 tug_t *tug_alloc_man(const char *tug_name, double tirrad, const char *arpt,
                      const char *airline);

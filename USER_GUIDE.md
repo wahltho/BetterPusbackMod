@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.4`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.5`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -253,8 +253,12 @@ CSV segment so its metadata stays correct across automatic/manual switches.
 Towbar models participate in the ordinary automatic tug selection alongside
 grab and winch models. All matching models use the same randomized selection;
 towbar models also need to satisfy the aircraft and tractor articulation limits.
-No additional preference is needed. The selected model's `lift_type` determines
-the coupling and movement behavior.
+In Preferences, **Tug model** defaults to **Automatic**. Select an installed
+model such as `TEVY-Towbar.tug` to request that exact model for normal pushback.
+If the chosen model is missing or incompatible, BPB reports a failure rather
+than silently switching models. Select Automatic again to restore normal
+selection. The selected model's `lift_type` determines the coupling and movement
+behavior. Emergency Tow and shared cockpit always use automatic selection.
 
 The aircraft remains on its own nose gear while the tractor and towbar
 articulate separately. Classic ground operations, Fast Ground Handling,

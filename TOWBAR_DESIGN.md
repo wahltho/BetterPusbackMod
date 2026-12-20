@@ -26,9 +26,10 @@ aircraft tow-fitting collision check is implied.
 
 - `LIFT_TOWBAR` models participate in the normal randomized selection using
   the same model, aircraft and airport filters as grab and winch tugs, plus
-  the towbar pitch and articulation limits. There is no model-name override
-  or additional preference. Towbar models are excluded from emergency and
-  shared-cockpit selection.
+  the towbar pitch and articulation limits. The generic Tug model preference
+  can request any installed model by name without bypassing the compatibility
+  checks; Automatic is the default. Towbar models are excluded from emergency
+  and shared-cockpit selection, which always use Automatic.
 - `bp_bar_state_t` owns the two joints. The tractor pose follows the two
   pin closures; the existing flight-loop owns motion and the drawing path
   only follows the resulting pose. The aircraft nose gear remains grounded.
@@ -47,8 +48,8 @@ aircraft tow-fitting collision check is implied.
 ## Verification and release gate
 
 `tests/run_towbar_tests.py` verifies the baseline source projection and
-asset references, 24 automatic selection cases using the production selector
-and AVL comparator, 360 individual articulation cases plus transition cases,
+asset references, 24 automatic and 15 explicit model selection cases using
+the production selector and AVL comparator, 360 individual articulation cases plus transition cases,
 and 96 integrated route-guidance cases on an ideal bicycle aircraft plant
 at 1x, 1.5x and 2x, including direction changes. The maximum measured
 cross-track error in those cases is 0.77 m, with endpoint errors below

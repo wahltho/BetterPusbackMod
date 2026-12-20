@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     start = types.index("typedef enum {\n    /* grab the nose wheel")
     end = types.index("} tug_info_t;", start) + len("} tug_info_t;")
     (tmp / "towbar_selection_types.inc").write_text(types[start:end] + "\n")
-    start = source.index("static tug_info_t *\ntug_info_select(")
+    start = source.index("static const char *\ntug_requested_model(")
     end = source.index("\nstatic int\nreload_tug_handler(", start)
     (tmp / "towbar_selection.inc").write_text(fixture.definitions(source,
         ("tug_info_compar", "tug_towbar_compatible")) + "\n" + source[start:end])

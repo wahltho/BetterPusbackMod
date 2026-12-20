@@ -16,9 +16,12 @@
 #include "towbar_selection_types.inc"
 
 #define BP_ERROR_LOG ""
+#define _(text) (text)
 static const char *bp_xpdir = "test", *bp_plugindir = "plugin";
 static struct { vehicle_t veh; } bp;
 static bool_t coupled, emergency;
+static const char *requested_model;
+static const char *bp_selected_tug_model(void) { return requested_model; }
 static bool_t bp_coupling_active(void) { return coupled; }
 static bool_t emergency_tow_is_active(void) { return emergency; }
 void log_impl(const char *file, int line, const char *fmt, ...)
@@ -111,6 +114,7 @@ static void reset(void)
     bp.veh.wheelbase = 15;
     bp.veh.max_steer = 65;
     coupled = emergency = false;
+    requested_model = NULL;
     count = 3;
     reads = 0;
 }
@@ -121,17 +125,31 @@ static void select_expect(int expected, double mass, double length,
     char *reason = NULL;
     tug_info_t *selected = tug_info_select(mass, length, radius, gear, airport,
         "TEST", diagnostic ? &reason : NULL);
-    assert(reads == count);
+    if (requested_model != NULL && !coupled && !emergency) {
+        unsigned matches = 0;
+        for (unsigned i = 0; i < count; i++)
+            matches += strcmp(catalog[i].tug, requested_model) == 0;
+        assert(reads == matches);
+        if (diagnostic) assert(strstr(reason, requested_model));
+        assert(strstr(tug_unavailable_message(), "Select Automatic"));
+    } else {
+        assert(reads == count);
+        assert(strstr(tug_unavailable_message(), "no suitable tug"));
+    }
     if (expected < 0)
         assert(selected == NULL);
     else {
         assert(selected && (int)selected->lift_type == expected);
+        if (requested_model != NULL && !coupled && !emergency)
+            assert(strcmp(selected->tug, requested_model) == 0);
         tug_info_free(selected);
     }
     if (diagnostic) assert(reason && strstr(reason, "ACF:"));
     free(reason);
     assert(!allocated[0]); /* No leaked accepted or rejected towbar candidate. */
     for (unsigned i = 1; i < count; i++) {
+        if (requested_model != NULL && !coupled && !emergency)
+            assert(!allocated[i]);
         if (allocated[i]) tug_info_free(allocated[i]);
     }
 }
@@ -165,5 +183,32 @@ int main(void)
     reset(); count = 1; catalog[0].gear_compat = 0;
     select_expect(-1, 80000, 1, 0.4, 4, "TEST", false);
     puts("24 automatic tug selection cases passed");
+    reset(); requested_model = "AnotherTowbar.tug"; catalog[1].sort_rand = 0;
+    SELECT(LIFT_TOWBAR);
+    reset(); requested_model = "AnotherTowbar.tug";
+    catalog[1].lift_type = LIFT_TOWBAR; catalog[1].sort_rand = 0;
+    SELECT(LIFT_TOWBAR);
+    reset(); requested_model = "Grab.tug"; SELECT(LIFT_GRAB);
+    reset(); requested_model = "Winch.tug"; SELECT(LIFT_WINCH);
+    reset(); requested_model = "Missing.tug"; SELECT(-1);
+    reset(); requested_model = "../Grab.tug"; SELECT(-1);
+    reset(); requested_model = "AnotherTowbar.tug"; bp.veh.wheelbase = 3;
+    SELECT(-1);
+    reset(); requested_model = "AnotherTowbar.tug"; catalog[0].gear_compat = 0;
+    SELECT(-1);
+    reset(); requested_model = "Grab.tug"; catalog[1].arpt = "OTHER";
+    SELECT(-1);
+    reset(); requested_model = "Winch.tug"; catalog[2].max_mtow = 79000;
+    SELECT(-1);
+    reset(); requested_model = "Grab.tug"; catalog[1].quick_debug = true;
+    catalog[1].gear_compat = 0; SELECT(-1);
+    reset(); requested_model = "AnotherTowbar.tug"; coupled = true;
+    SELECT(LIFT_GRAB);
+    reset(); requested_model = "Winch.tug"; emergency = true;
+    SELECT(LIFT_GRAB);
+    reset(); requested_model = "AnotherTowbar.tug";
+    catalog[1].drive_debug = true; SELECT(LIFT_TOWBAR);
+    reset(); requested_model = "Winch.tug"; count = 2; SELECT(-1);
+    puts("15 explicit model selection cases passed");
     return 0;
 }
