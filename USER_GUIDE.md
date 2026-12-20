@@ -217,8 +217,8 @@ a synthetic zero over pilot brake input.
 
 ### Pushback speed
 
-The separate **Pushback speed** selection, directly below Fast Ground
-Handling, offers **Normal (1x)**, **1.5x** and **2x**. Normal is the default.
+The separate **Pushback speed** selection offers **Normal (1x)**, **1.5x**
+and **2x**. Normal is the default.
 Choose **Save preferences** to keep the value across restarts. It applies to
 the next operation, not an operation already underway, and works independently
 of Fast Ground Handling, interface choice and saved-route preferences.
@@ -244,6 +244,25 @@ tug speeds. Slave-side values are local and do not synchronize the master's
 factor. Distribution builds keep runtime telemetry disabled by default.
 When diagnostic recording is enabled, a changed movement profile starts a new
 CSV segment so its metadata stays correct across automatic/manual switches.
+
+### Towbar tug (experimental)
+
+**Prefer towbar tug (experimental)** selects the articulated TEVY towbar
+model when the aircraft meets its gear, mass and steering geometry limits.
+The preference is off by default; otherwise BPB selects a standard tug as
+before. Save the preference before starting the operation.
+
+The aircraft remains on its own nose gear while the tractor and towbar
+articulate separately. Classic ground operations, Fast Ground Handling,
+automatic clearance and automatic pushback speed are independent settings.
+The normal parking-brake handoff is unchanged. Emergency Tow and shared
+cockpit use the standard tug selection. In the event of a movement fault,
+stop the operation using the existing Stop or Abort controls.
+
+This is an experimental model and controller, not an aircraft-specific
+towing certification. The generic tow point is estimated from the nose gear;
+native simulator coupling, terrain clearance, visual behavior and movement
+must be checked before release. See [Towbar design](TOWBAR_DESIGN.md).
 
 ## 5. Saved routes
 

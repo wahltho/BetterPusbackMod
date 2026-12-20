@@ -28,6 +28,9 @@
 #include <acfutils/wav.h>
 
 #include "driving.h"
+/* BP_TOWBAR_BEGIN */
+#include "towbar_kinematics.h"
+/* BP_TOWBAR_END */
 
 #ifdef    __cplusplus
 extern "C" {
@@ -41,6 +44,9 @@ typedef enum {
     LIFT_GRAB,
     /* winch nose gear onto a platform and then lift the platform */
     LIFT_WINCH
+/* BP_TOWBAR_BEGIN */
+    , LIFT_TOWBAR
+/* BP_TOWBAR_END */
 } lift_t;
 
 typedef enum {
@@ -117,6 +123,9 @@ typedef struct {
      *	winched onto the platform.
      */
     double plat_z, plat_h;
+/* BP_TOWBAR_BEGIN */
+    bp_bar_geometry_t bar;
+/* BP_TOWBAR_END */
 
     bool_t anim_debug;    /* animation debugging active */
     bool_t drive_debug;    /* driving debugging active */
@@ -187,6 +196,9 @@ typedef struct {
     dr_t cockpit_window_drs[2];
 
     list_t segs;
+/* BP_TOWBAR_BEGIN */
+    bp_bar_state_t bar;
+/* BP_TOWBAR_END */
 } tug_t;
 
 bool_t tug_glob_init(void);

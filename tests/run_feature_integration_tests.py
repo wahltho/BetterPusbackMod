@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from towbar_source import without_towbar
 
 
 def function(source, name):
@@ -66,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-feature-integration-") as temp:
             "migrate_classic_preferences", "bp_legacy_routes",
             "bp_fast_ground_handling")))
     (temp / "post_push_controller.inc").write_text("\n\n".join(
-        [function(controller, name) for name in names] + reference))
+        [function(without_towbar(controller), name) for name in names] + reference))
     (temp / "per_aircraft_preferences.inc").write_text("\n\n".join(
         function(config, name) for name in (
             "key_sanity", "conf_get_b_per_acf", "conf_set_b_per_acf")))

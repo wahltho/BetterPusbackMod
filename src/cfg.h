@@ -39,6 +39,9 @@ extern conf_t *bp_conf;
 
 bool_t bp_legacy_routes(void);
 bool_t bp_fast_ground_handling(void);
+/* BP_TOWBAR_BEGIN */
+bool_t bp_prefer_towbar(void);
+/* BP_TOWBAR_END */
 double bp_pushback_speed_factor(void);
 
 typedef struct {

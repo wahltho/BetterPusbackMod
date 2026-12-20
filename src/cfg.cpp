@@ -344,6 +344,9 @@ private:
   bool_t always_connect_tug_first;
   bool_t legacy_routes;
   bool_t fast_ground_handling;
+/* BP_TOWBAR_BEGIN */
+  bool_t prefer_towbar;
+/* BP_TOWBAR_END */
   int pushback_speed_selection;
   bool_t per_aircraft_is_global;
   bool_t xp11_only;
@@ -454,6 +457,9 @@ void SettingsWindow::LoadConfig(void) {
 
   legacy_routes = bp_legacy_routes();
   fast_ground_handling = bp_fast_ground_handling();
+/* BP_TOWBAR_BEGIN */
+  prefer_towbar = bp_prefer_towbar();
+/* BP_TOWBAR_END */
   const double speed_factor = bp_pushback_speed_factor();
   pushback_speed_selection = (speed_factor == 2.0 ? 2 :
                               (speed_factor == 1.5 ? 1 : 0));
@@ -1083,6 +1089,15 @@ void SettingsWindow::buildInterface() {
         ImGui::TableNextColumn();
         (void)ImGui::Checkbox("##fast_ground_handling",
                               (bool *)&fast_ground_handling);
+/* BP_TOWBAR_BEGIN */
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%s", _("Prefer towbar tug (experimental)"));
+        Tooltip(_("Use the articulated towbar tug when compatible. "
+                  "Otherwise use a standard tug. Shared cockpit is not supported."));
+        ImGui::TableNextColumn();
+        (void)ImGui::Checkbox("##prefer_towbar", (bool *)&prefer_towbar);
+/* BP_TOWBAR_END */
 
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -1279,6 +1294,9 @@ void SettingsWindow::SaveConfig(void) {
   SetVisible(B_FALSE);
   (void)conf_set_b(bp_conf, "legacy_route_recall", legacy_routes);
   (void)conf_set_b(bp_conf, "fast_ground_handling", fast_ground_handling);
+/* BP_TOWBAR_BEGIN */
+  (void)conf_set_b(bp_conf, "prefer_towbar", prefer_towbar);
+/* BP_TOWBAR_END */
   conf_set_d(bp_conf, "pushback_time_factor",
              bp_pushback_speed_choice(pushback_speed_selection));
   (void)bp_conf_save();
@@ -1368,6 +1386,15 @@ bool_t bp_fast_ground_handling(void) {
     (void)conf_get_b(bp_conf, "fast_ground_handling", &enabled);
   return enabled;
 }
+/* BP_TOWBAR_BEGIN */
+
+bool_t bp_prefer_towbar(void) {
+  bool_t enabled = B_FALSE;
+  if (bp_conf != NULL)
+    (void)conf_get_b(bp_conf, "prefer_towbar", &enabled);
+  return enabled;
+}
+/* BP_TOWBAR_END */
 
 double bp_pushback_speed_factor(void) {
   const char *value = NULL;

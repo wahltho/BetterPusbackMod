@@ -11,6 +11,7 @@ from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
 from upstream_reload_source import with_ground_check_reload_fix
 from route_projection_source import without_route_projection
+from towbar_source import without_towbar
 
 repo = Path(__file__).resolve().parents[1]
 lib = repo.parent / "libacfutils"
@@ -54,7 +55,7 @@ def steering_reference_driving(src):
 
 def source(file, ref=None, traced=False):
     if ref is None:
-        text = (repo / "src" / file).read_text()
+        text = without_towbar((repo / "src" / file).read_text())
         return text if traced else without_trace(text)
     return subprocess.check_output(["git", "show", f"{ref}:src/{file}"],
                                    cwd=repo, text=True)

@@ -1,0 +1,68 @@
+# Articulated towbar tug
+
+## Model and geometry
+
+The TEVY Aircraft Pushback Tug v1 LOD0 asset is licensed CC0 1.0, as
+recorded on the [asset page](https://tevy.dev/models/pushback-tug) and in
+the original GLB metadata. Original SHA-256:
+`ca034992e2af9fdf42e79cc40c11f4796b338cb52b8b53337ce0ecc17ea28d09`.
+The converted OBJ8 and texture are in `objects/tugs/TEVY-Towbar.tug/`.
+The editable Blender source, conversion tools, previews and clearance report
+are retained in `~/dev/BPB/towbar-model-evaluation/animated/`.
+
+Wheel recesses and axle/knuckle geometry were corrected, with a 26.1 mm
+ground datum correction. The wheelbase is 3.40 m and wheel radius 0.5961 m.
+Readback validated 514 conservative continuous wheel-roll envelopes, 1728
+sampled wheel poses, 3267 sampled towbar poses and 32 light combinations.
+The towbar is 4.485331 m pin-to-pin. Its pivot is 3.30 m behind the tractor
+origin at 0.58610 m above level ground; the aft pin vector is
+`(0, -0.220037629, 4.479930830)` in OBJ8 coordinates.
+The yaw range is +/-60 degrees, pitch -1 to +12 degrees, carry +6 degrees.
+At a pin height of 0.30 m the bar clears a level surface by only 7.8 mm;
+at carry pitch the clearance is about 160 mm. No terrain sweep or actual
+aircraft tow-fitting collision check is implied.
+
+## Integration boundary
+
+- `LIFT_TOWBAR` is selected only when `prefer_towbar` is enabled and the
+  aircraft meets the model limits; default selection does not read the new
+  asset and does not change standard-tug random selection. The new model is
+  excluded from emergency and shared-cockpit selection.
+- `bp_bar_state_t` owns the two joints. The tractor pose follows the two
+  pin closures; the existing flight-loop owns motion and the drawing path
+  only follows the resulting pose. The aircraft nose gear remains grounded.
+- The model reuses wheel, Ackermann steering, lighting and engine animation
+  interfaces. Two appended instance channels, `bp/anim/towbar_yaw_deg` and
+  `bp/anim/towbar_pitch_deg`, drive the new bar animation.
+- Reverse travel follows the existing aircraft route guidance via bounded
+  inverse kinematics. Forward travel instead uses a preview of the route,
+  projected to the tractor rear axle, to avoid the initial inverse-response
+  amplification of reactive aircraft steering. The inverse solver enforces
+  both joints and tractor steering bounds using measured nose-pin motion.
+- Parking-brake checks, brake handoff and legacy tug steering logic are not
+  changed. The towbar goes through the same operation gates, but never
+  writes leg extension or takes custody of the nosewheel rotation signal.
+
+## Verification and release gate
+
+`tests/run_towbar_tests.py` verifies the baseline source projection and
+asset references, 360 individual articulation cases plus transition cases,
+and 96 integrated route-guidance cases on an ideal bicycle aircraft plant
+at 1x, 1.5x and 2x, including direction changes. The maximum measured
+cross-track error in those cases is 0.77 m, with endpoint errors below
+0.25 m and 1 degree. The brake and nosewheel producer fixtures exercise
+the new type with Fast enabled and disabled, including failed reconnect
+without an extra pedal-brake release or leg write.
+These are host-side tests, not X-Plane physics acceptance.
+
+The host regression suite passed with temporary compiler wrappers demoting
+existing Apple Clang warnings in vendored ImGui and libacfutils; no vendor
+source or established build-chain changes were necessary. Complete logs are
+retained at `~/dev/BPB/towbar-test-results/`.
+
+Before distribution: check actual nose fitting height, full-lock clearance
+on representative aircraft, nonlevel terrain, attachment/reconnect and
+abort, pilot brake priority, both interfaces, Fast handling, 1x/1.5x/2x
+movement, and day/night visuals in X-Plane. Shared cockpit and emergency
+towing are intentionally not supported by this model. No build or simulator
+deployment is part of the source implementation.

@@ -398,6 +398,48 @@ msgstr ""
 msgid "Fast Ground Handling"
 msgstr ""
 
+msgid "Prefer towbar tug (experimental)"
+msgstr ""
+
+msgid "Use the articulated towbar tug when compatible. Otherwise use a standard tug. Shared cockpit is not supported."
+msgstr ""
+
+msgid "Towbar tug cannot reach the aircraft tow pin"
+msgstr ""
+
+msgid "Towbar tug cannot plan a clear path"
+msgstr ""
+
+msgid "Towbar pushback stopped: shared cockpit connected"
+msgstr ""
+
+msgid "Towbar pushback stopped: articulation limit or invalid motion"
+msgstr ""
+
+msgid "Towbar pushback stopped: invalid route projection"
+msgstr ""
+
+msgid "Towbar pushback stopped: invalid motion or nose gear contact"
+msgstr ""
+
+msgid "Preparing the towbar"
+msgstr ""
+
+msgid "Connecting the towbar"
+msgstr ""
+
+msgid "Securing the towbar"
+msgstr ""
+
+msgid "Preparing to disconnect the towbar"
+msgstr ""
+
+msgid "Disconnecting the towbar"
+msgstr ""
+
+msgid "Stowing the towbar"
+msgstr ""
+
 msgid "Skip artificial ground handling waits and animations, including disconnect after parking brake set. Does not change towing speed; use Pushback speed separately. Brake checks remain unchanged."
 msgstr ""
 

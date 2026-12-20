@@ -8,6 +8,7 @@ python3 "$test_dir/run_upstream_compat_tests.py"
 python3 "$test_dir/run_runtime_trace_tests.py"
 python3 "$test_dir/run_pushback_speed_tests.py"
 python3 "$test_dir/run_attached_motion_tests.py"
+python3 "$test_dir/run_towbar_tests.py"
 
 for runner in \
     run_airport_cache_manifest_tests.sh \

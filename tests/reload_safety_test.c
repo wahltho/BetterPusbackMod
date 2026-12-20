@@ -48,7 +48,12 @@ static bool apply_interface_mode(int) { return true; }
 static bool bp_interface_mode_uses_legacy_magic_squares(int) { return true; }
 static void main_intf_reposition() { repositions++; }
 static void conf_set_i(int, const char *, int) { writes++; }
-static void conf_set_b(int, const char *, bool) { writes++; }
+static bool saved_towbar;
+static void conf_set_b(int, const char *key, bool value) {
+    if (std::strcmp(key, "prefer_towbar") == 0)
+        saved_towbar = value;
+    writes++;
+}
 static double saved_factor;
 static void conf_set_d(int, const char *, double value)
 { saved_factor = value; writes++; }
@@ -64,6 +69,7 @@ public:
     bool save_disabled = false;
     bool legacy_routes = true;
     bool fast_ground_handling = true;
+    bool prefer_towbar = false;
     int pushback_speed_selection = 0;
     void SetVisible(bool visible) { assert(!visible); hides++; }
     void SaveConfig(void);
@@ -81,6 +87,7 @@ static void reset()
     hides = repositions = 0;
     window.save_disabled = false;
     window.pushback_speed_selection = 0;
+    window.prefer_towbar = false;
 }
 
 int main()
@@ -115,7 +122,7 @@ int main()
             assert(!writes && !saves && !schedules && !hides);
             assert(pref_active && !reload_rqst);
         } else {
-            assert(writes == 3 && saves == 1 && schedules == 1 && hides == 1);
+            assert(writes == 4 && saves == 1 && schedules == 1 && hides == 1);
             assert(!pref_active && reload_rqst);
             bp_do_reload(0, 0, 0, NULL);
             assert(invalidations == 1 && disables == 1 && enables == 1);
@@ -139,10 +146,12 @@ int main()
     for (int choice = -1; choice <= 3; choice++) {
         reset();
         window.pushback_speed_selection = choice;
+        window.prefer_towbar = (choice % 2 == 0);
         assert(!writes && !saves); /* Staging and closing without Save do not write. */
         window.SaveConfig();
         assert(saved_factor == bp_pushback_speed_choice(choice));
-        assert(writes == 3 && saves == 1);
+        assert(saved_towbar == window.prefer_towbar);
+        assert(writes == 4 && saves == 1);
     }
 
     for (unsigned mask = 1; mask < 4; mask++) {

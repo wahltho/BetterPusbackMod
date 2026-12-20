@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from trace_source import without_trace
+from towbar_source import without_towbar
 from legacy_route_source import with_legacy_pose_limits
 from upstream_reload_source import with_ground_check_reload_fix
 from route_projection_source import (without_route_projection,
@@ -25,7 +26,7 @@ def run_test(binary, *paths, env=None):
 
 
 for name in ("bp.c", "driving.c", "xplane.c"):
-    current = (repo / "src" / name).read_text()
+    current = without_towbar((repo / "src" / name).read_text())
     baseline = subprocess.check_output(["git", "show", f"6811a0a:src/{name}"],
                                        cwd=repo, text=True)
     if name == "driving.c":
@@ -35,7 +36,7 @@ for name in ("bp.c", "driving.c", "xplane.c"):
         baseline = with_ground_check_reload_fix(baseline)
     assert without_trace(current) == baseline, name
 for name in ("fast_brake_handoff.h", "tug.c", "driving.h", "pushback_motion_force.h"):
-    current = (repo / "src" / name).read_text()
+    current = without_towbar((repo / "src" / name).read_text())
     if name == "driving.h":
         current = without_route_projection_header(current)
     assert current == subprocess.check_output(
