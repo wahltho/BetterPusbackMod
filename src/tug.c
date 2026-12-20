@@ -43,7 +43,6 @@
 /* BP_TOWBAR_BEGIN */
 #include "emergency_tow.h"
 #include "bp.h"
-#define TOWBAR_TUG_NAME "TEVY-Towbar.tug"
 /* BP_TOWBAR_END */
 
 #define    TUG_STEER_RATE        40    /* deg/s */
@@ -921,6 +920,21 @@ tug_info_read(const char *tugdir, const char *tug_name, const char *icao,
     return (NULL);
 }
 
+/* BP_TOWBAR_BEGIN */
+static bool_t
+tug_towbar_compatible(const tug_info_t *ti, double tirrad, unsigned gear_type)
+{
+    double pitch;
+
+    return (!bp_coupling_active() && !emergency_tow_is_active() &&
+        gear_type < 32 &&
+        bp_bar_pitch(&ti->bar, ti->height, tirrad, &pitch) &&
+        bp_bar_compatible(bp_bar_span(&ti->bar, pitch),
+            ti->rear_z - ti->bar.hitch_z, bp.veh.wheelbase,
+            ti->front_z - ti->rear_z, BP_BAR_RAD(fmin(bp.veh.max_steer, 80)),
+            BP_BAR_RAD(ti->max_steer), BP_BAR_RAD(ti->bar.max_yaw)));
+}
+/* BP_TOWBAR_END */
 static tug_info_t *
 tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
                 const char *arpt, const char *airline, char **reason) {
@@ -952,35 +966,6 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
 
     avl_create(&tis, tug_info_compar, sizeof(tug_info_t),
                offsetof(tug_info_t, node));
-/* BP_TOWBAR_BEGIN */
-
-    /* Never read the opt-in model during ordinary selection, including
-     * the RNG use in tug_info_read and livery selection. */
-    if (bp_prefer_towbar() && !bp_coupling_active() &&
-        !emergency_tow_is_active()) {
-        char *path = mkpathname(tugdir, TOWBAR_TUG_NAME, NULL);
-        double pitch;
-        ti = tug_info_read(path, TOWBAR_TUG_NAME, arpt, airline);
-        free(path);
-        if (ti != NULL && ti->lift_type == LIFT_TOWBAR &&
-            ti->min_mtow <= mtow && mtow <= ti->max_mtow &&
-            ti->min_nlg_len <= ng_len && ti->min_tirrad <= tirrad &&
-            tirrad <= ti->max_tirrad && gear_type < 32 &&
-            ((1U << gear_type) & ti->gear_compat) != 0 &&
-            bp_bar_pitch(&ti->bar, ti->height, tirrad, &pitch) &&
-            bp_bar_compatible(bp_bar_span(&ti->bar, pitch),
-                ti->rear_z - ti->bar.hitch_z, bp.veh.wheelbase,
-                ti->front_z - ti->rear_z, BP_BAR_RAD(fmin(bp.veh.max_steer, 80)),
-                BP_BAR_RAD(ti->max_steer), BP_BAR_RAD(ti->bar.max_yaw))) {
-            closedir(dirp);
-            free(tugdir);
-            avl_destroy(&tis);
-            return ti;
-        }
-        if (ti != NULL)
-            tug_info_free(ti);
-    }
-/* BP_TOWBAR_END */
 
     while ((de = readdir(dirp)) != NULL) {
         const char *dot;
@@ -989,15 +974,15 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
         if ((dot = strrchr(de->d_name, '.')) == NULL ||
             strcmp(&dot[1], "tug") != 0)
             continue;
-/* BP_TOWBAR_BEGIN */
-        if (strcmp(de->d_name, TOWBAR_TUG_NAME) == 0)
-            continue;
-/* BP_TOWBAR_END */
 
         tugpath = mkpathname(tugdir, de->d_name, NULL);
         ti = tug_info_read(tugpath, de->d_name, arpt, airline);
 /* BP_TOWBAR_BEGIN */
-        if (ti != NULL && ti->lift_type == LIFT_TOWBAR) {
+        if (ti != NULL && ti->lift_type == LIFT_TOWBAR &&
+            !tug_towbar_compatible(ti, tirrad, gear_type)) {
+            if (reason != NULL)
+                append_format(reason, &cap, "%s: REJECT (towbar geometry "
+                    "or unsupported operating mode)\n", de->d_name);
             tug_info_free(ti);
             free(tugpath);
             continue;
@@ -1037,9 +1022,16 @@ tug_info_select(double mtow, double ng_len, double tirrad, unsigned gear_type,
             if (reason != NULL)
                 append_format(reason, &cap, "ACCEPT\n");
             avl_add(&tis, ti);
+/* BP_TOWBAR_BEGIN */
+            ti = NULL; /* The selection tree now owns this candidate. */
+/* BP_TOWBAR_END */
         } else if (reason != NULL) {
             append_format(reason, &cap, "REJECT\n");
         }
+/* BP_TOWBAR_BEGIN */
+        if (ti != NULL && ti->lift_type == LIFT_TOWBAR)
+            tug_info_free(ti);
+/* BP_TOWBAR_END */
         free(tugpath);
     }
     free(tugdir);

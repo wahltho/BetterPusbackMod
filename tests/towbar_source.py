@@ -1,4 +1,4 @@
-"""Project the opt-in additions out of frozen legacy-controller fixtures.
+"""Project the towbar additions out of frozen legacy-controller fixtures.
 
 The actual towbar branches are exercised separately, including the complete
 brake and nosewheel publisher functions. Never update historical references

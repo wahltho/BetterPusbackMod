@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.3`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.4`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -250,10 +250,11 @@ CSV segment so its metadata stays correct across automatic/manual switches.
 
 ### Towbar tug (experimental)
 
-**Prefer towbar tug (experimental)** selects the articulated TEVY towbar
-model when the aircraft meets its gear, mass and steering geometry limits.
-The preference is off by default; otherwise BPB selects a standard tug as
-before. Save the preference before starting the operation.
+Towbar models participate in the ordinary automatic tug selection alongside
+grab and winch models. All matching models use the same randomized selection;
+towbar models also need to satisfy the aircraft and tractor articulation limits.
+No additional preference is needed. The selected model's `lift_type` determines
+the coupling and movement behavior.
 
 The aircraft remains on its own nose gear while the tractor and towbar
 articulate separately. Classic ground operations, Fast Ground Handling,

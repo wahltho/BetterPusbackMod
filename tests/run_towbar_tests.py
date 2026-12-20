@@ -15,6 +15,11 @@ for path in ("src/bp.c", "src/tug.c", "src/tug.h", "src/cfg.cpp", "src/cfg.h"):
                                        cwd=repo, text=True)
     assert without_towbar((repo / path).read_text()) == original, path
 
+for path in ("src/cfg.cpp", "src/cfg.h", "src/tug.c", "data/po/strings.pot"):
+    text = (repo / path).read_text()
+    assert "prefer_towbar" not in text and "Prefer towbar tug" not in text, path
+assert "TEVY-Towbar.tug" not in (repo / "src/tug.c").read_text()
+
 tug = repo / "objects/tugs/TEVY-Towbar.tug"
 cfg = {line.split()[0]: line.split()[1:] for raw in (tug / "info.cfg").read_text().splitlines()
        if (line := raw.split('#')[0].strip())}
@@ -38,6 +43,22 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     subprocess.run([str(exe)], check=True)
     fixture.prepare(tmp, None, False)
     lib = repo.parent / "libacfutils"
+    source = (repo / "src/tug.c").read_text()
+    types = (repo / "src/tug.h").read_text()
+    start = types.index("typedef enum {\n    /* grab the nose wheel")
+    end = types.index("} tug_info_t;", start) + len("} tug_info_t;")
+    (tmp / "towbar_selection_types.inc").write_text(types[start:end] + "\n")
+    start = source.index("static tug_info_t *\ntug_info_select(")
+    end = source.index("\nstatic int\nreload_tug_handler(", start)
+    (tmp / "towbar_selection.inc").write_text(fixture.definitions(source,
+        ("tug_info_compar", "tug_towbar_compatible")) + "\n" + source[start:end])
+    exe = tmp / "selection"
+    subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", "-DAPL=0", "-DIBM=0", "-DLIN=1",
+        "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",
+        f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
+        str(repo / "tests/towbar_selection_test.c"), str(lib / "src/avl.c"),
+        "-lm", "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
     exe = tmp / "routes"
     subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", "-DAPL=0", "-DIBM=0", "-DLIN=1",
         "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",

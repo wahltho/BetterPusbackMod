@@ -398,12 +398,6 @@ msgstr ""
 msgid "Fast Ground Handling"
 msgstr ""
 
-msgid "Prefer towbar tug (experimental)"
-msgstr ""
-
-msgid "Use the articulated towbar tug when compatible. Otherwise use a standard tug. Shared cockpit is not supported."
-msgstr ""
-
 msgid "Towbar tug cannot reach the aircraft tow pin"
 msgstr ""
 

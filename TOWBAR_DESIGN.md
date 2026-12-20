@@ -24,10 +24,11 @@ aircraft tow-fitting collision check is implied.
 
 ## Integration boundary
 
-- `LIFT_TOWBAR` is selected only when `prefer_towbar` is enabled and the
-  aircraft meets the model limits; default selection does not read the new
-  asset and does not change standard-tug random selection. The new model is
-  excluded from emergency and shared-cockpit selection.
+- `LIFT_TOWBAR` models participate in the normal randomized selection using
+  the same model, aircraft and airport filters as grab and winch tugs, plus
+  the towbar pitch and articulation limits. There is no model-name override
+  or additional preference. Towbar models are excluded from emergency and
+  shared-cockpit selection.
 - `bp_bar_state_t` owns the two joints. The tractor pose follows the two
   pin closures; the existing flight-loop owns motion and the drawing path
   only follows the resulting pose. The aircraft nose gear remains grounded.
@@ -46,7 +47,8 @@ aircraft tow-fitting collision check is implied.
 ## Verification and release gate
 
 `tests/run_towbar_tests.py` verifies the baseline source projection and
-asset references, 360 individual articulation cases plus transition cases,
+asset references, 24 automatic selection cases using the production selector
+and AVL comparator, 360 individual articulation cases plus transition cases,
 and 96 integrated route-guidance cases on an ideal bicycle aircraft plant
 at 1x, 1.5x and 2x, including direction changes. The maximum measured
 cross-track error in those cases is 0.77 m, with endpoint errors below
@@ -64,5 +66,4 @@ Before distribution: check actual nose fitting height, full-lock clearance
 on representative aircraft, nonlevel terrain, attachment/reconnect and
 abort, pilot brake priority, both interfaces, Fast handling, 1x/1.5x/2x
 movement, and day/night visuals in X-Plane. Shared cockpit and emergency
-towing are intentionally not supported by this model. No build or simulator
-deployment is part of the source implementation.
+towing are intentionally not supported by this model.
