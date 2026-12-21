@@ -41,8 +41,30 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     subprocess.run([*common, str(repo / "tests/towbar_kinematics_test.c"),
                     "-lm", "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+    exe = tmp / "towbar_speed"
+    subprocess.run([*common, str(repo / "tests/towbar_speed_test.c"),
+                    "-lm", "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
     fixture.prepare(tmp, None, False)
     lib = repo.parent / "libacfutils"
+    controller = (repo / "src/bp.c").read_text()
+    driving = (repo / "src/driving.c").read_text()
+    (tmp / "towbar_speed_integration.inc").write_text(
+        fixture.struct(controller, "motion") + "\n" +
+        fixture.definitions(driving, ("ang_vel_speed_limit",)) + "\n" +
+        fixture.definitions(controller, ("motion_disarm_watch", "motion_reset",
+            "motion_discontinuity", "is_towbar", "towbar_limit_speed")))
+    force_owner = fixture.function(controller, "push_at_speed")
+    assert force_owner.index("targ_speed = towbar_limit_speed") < force_owner.index("if (!push_at_speed_fast")
+    assert "push_at_speed(speed, bp.veh.max_accel" in fixture.function(controller, "stopping_alignment")
+    assert "motion_disarm_watch()" in fixture.function(controller, "pb_step_pushing")
+    exe = tmp / "towbar_speed_integration"
+    subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", "-DAPL=0", "-DIBM=0", "-DLIN=1",
+        "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",
+        f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
+        str(repo / "tests/towbar_speed_integration_test.c"),
+        "-lm", "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
     source = (repo / "src/tug.c").read_text()
     types = (repo / "src/tug.h").read_text()
     start = types.index("typedef enum {\n    /* grab the nose wheel")

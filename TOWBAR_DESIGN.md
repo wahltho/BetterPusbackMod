@@ -41,6 +41,15 @@ aircraft tow-fitting collision check is implied.
   projected to the tractor rear axle, to avoid the initial inverse-response
   amplification of reactive aircraft steering. The inverse solver enforces
   both joints and tractor steering bounds using measured nose-pin motion.
+- At 1.5x and 2x, automatic route following also limits the aircraft speed
+  using the attained nosewheel angle and the configured tractor towing
+  speed. The tractor/aircraft travel ratio uses the same flight-loop pose
+  interval at the two axles, not two differently timed speed samples.
+  The cap tightens immediately and releases at the existing acceleration
+  rate, including sub-millimetre crawl samples accumulated across frames.
+  Automatic stopping alignment uses the same cap when requesting movement;
+  its stop criteria, the 1x controller, manual operation and the articulation
+  fault limits are unchanged.
 - Parking-brake checks, brake handoff and legacy tug steering logic are not
   changed. The towbar goes through the same operation gates, but never
   writes leg extension or takes custody of the nosewheel rotation signal.
@@ -53,7 +62,11 @@ the production selector and AVL comparator, 360 individual articulation cases pl
 and 96 integrated route-guidance cases on an ideal bicycle aircraft plant
 at 1x, 1.5x and 2x, including direction changes. The maximum measured
 cross-track error in those cases is 0.77 m, with endpoint errors below
-0.25 m and 1 degree. The brake and nosewheel producer fixtures exercise
+0.25 m and 1 degree. An additional 64 trace-shaped dynamic first-arc cases
+cover 21.81 m and 29.11 m radii, 1.5x and 2x, mirrored turns, initial
+offsets and irregular sample intervals; the uncapped comparison has 14
+failures in the model. A relative-pose replay checks the cap across the
+cadence discontinuity. The brake and nosewheel producer fixtures exercise
 the new type with Fast enabled and disabled, including failed reconnect
 without an extra pedal-brake release or leg write.
 These are host-side tests, not X-Plane physics acceptance.
