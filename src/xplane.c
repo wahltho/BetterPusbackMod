@@ -1490,12 +1490,96 @@ XPluginReceiveMessage(XPLMPluginID from, int msg, void *param)
 }
 
 static bool_t
-bp_priv_enable(void)
+init_airport_database(void)
 {
-    char *cachedir = mkpathname(xpdir, "Output", "caches",
+    int resolution_error;
+    char *airport_root = airport_cache_resolve_root(bp_xpdir, &resolution_error);
+    if (airport_root == NULL) {
+        logMsg(BP_ERROR_LOG "Unable to allocate airport database path");
+        return (B_FALSE);
+    }
+    if (resolution_error != 0)
+        logMsg(BP_WARN_LOG "Unable to resolve airport database root %s: %s; "
+            "using SDK path", bp_xpdir, strerror(resolution_error));
+    char *cachedir = mkpathname(airport_root, "Output", "caches",
                                 "BetterPushbackAirports.cache", NULL);
     airport_cache_manifest_t scenery_before = {0}, scenery_after = {0};
-    bool have_scenery_manifest;
+    airport_cache_previous_t previous = {0};
+    bool_t success = B_FALSE;
+    uint64_t start = nanoclock();
+    bool have_scenery_manifest = airport_cache_manifest_compute(airport_root,
+        &scenery_before);
+    airport_cache_check_t result = airport_cache_manifest_check(cachedir,
+        have_scenery_manifest ? &scenery_before : NULL, &previous);
+    double inspection_ms = (nanoclock() - start) / 1000000.0;
+
+    if (!have_scenery_manifest) {
+        logMsg(BP_WARN_LOG "Airport cache %s: %s (%.1f ms); "
+            "falling back to the library's path-only cache check", cachedir,
+            airport_cache_check_name(result), inspection_ms);
+    } else {
+        logMsg(BP_INFO_LOG "Airport cache %s: manifest %s "
+            "(%llu inputs, fingerprint %016llx, %.1f ms); %s", cachedir,
+            airport_cache_check_name(result),
+            (unsigned long long)scenery_before.input_count,
+            (unsigned long long)scenery_before.fingerprint, inspection_ms,
+            result == AIRPORT_CACHE_MATCHED ? "checking library cache" :
+            "invalidating library cache");
+        if (result != AIRPORT_CACHE_MATCHED && previous.available)
+            logMsg(BP_INFO_LOG "Previous airport cache manifest: format %u, "
+                "%llu inputs, fingerprint %016llx", previous.version,
+                (unsigned long long)previous.input_count,
+                (unsigned long long)previous.fingerprint);
+        if (result != AIRPORT_CACHE_MATCHED &&
+            !airport_cache_manifest_invalidate(cachedir)) {
+            logMsg(BP_ERROR_LOG "Unable to invalidate the stale "
+                "BetterPushback airport cache");
+            goto out;
+        }
+    }
+
+    airportdb = safe_calloc(1, sizeof(*airportdb));
+    airportdb_create(airportdb, airport_root, cachedir);
+    start = nanoclock();
+    success = recreate_cache(airportdb);
+    logMsg(BP_INFO_LOG "Airport database library initialization %s (%.1f ms)",
+        success ? "succeeded" : "failed", (nanoclock() - start) / 1000000.0);
+    if (!success || !have_scenery_manifest)
+        goto out;
+
+    start = nanoclock();
+    bool stable = airport_cache_manifest_compute(airport_root, &scenery_after) &&
+        scenery_after.fingerprint == scenery_before.fingerprint &&
+        scenery_after.input_count == scenery_before.input_count;
+    double post_ms = (nanoclock() - start) / 1000000.0;
+    const char *publication = "unchanged";
+    start = nanoclock();
+    if (!stable) {
+        publication = "skipped";
+        logMsg(BP_WARN_LOG "Airport scenery changed or could not be inspected "
+            "during cache initialization; it will be validated again at the "
+            "next simulator start");
+    } else if (!airport_cache_manifest_matches(cachedir, &scenery_after)) {
+        if (airport_cache_manifest_write(cachedir, &scenery_after)) {
+            publication = "written";
+        } else {
+            publication = "failed";
+            logMsg(BP_WARN_LOG "Unable to save the airport scenery cache "
+                "manifest; it will be rebuilt at the next simulator start");
+        }
+    }
+    logMsg(BP_INFO_LOG "Airport cache post-check %.1f ms; manifest %s (%.1f ms)",
+        post_ms, publication, (nanoclock() - start) / 1000000.0);
+
+out:
+    free(cachedir);
+    free(airport_root);
+    return (success);
+}
+
+static bool_t
+bp_priv_enable(void)
+{
     bool_t dont_hide_xp_tug = B_FALSE;
     int saved_interface_mode = BP_INTERFACE_MODE_GROUND_OPS;
 
@@ -1519,41 +1603,8 @@ bp_priv_enable(void)
         interface_mode) ? B_TRUE : B_FALSE);
     init_core_state();
 
-    have_scenery_manifest = airport_cache_manifest_compute(bp_xpdir,
-        &scenery_before);
-    if (!have_scenery_manifest) {
-        logMsg(BP_WARN_LOG "Unable to inspect installed scenery inputs; "
-            "falling back to the airport database's path-only cache check");
-    } else if (!airport_cache_manifest_matches(cachedir,
-        &scenery_before)) {
-        /*logMsg(BP_INFO_LOG "Installed airport scenery changed; rebuilding "
-            "the BetterPushback airport cache (%llu inputs)",
-            (unsigned long long)scenery_before.input_count);*/
-        if (!airport_cache_manifest_invalidate(cachedir)) {
-            logMsg(BP_ERROR_LOG "Unable to invalidate the stale "
-                "BetterPushback airport cache");
-            goto errout;
-        }
-    }
-
-    airportdb = safe_calloc(1, sizeof(*airportdb));
-    airportdb_create(airportdb, bp_xpdir, cachedir);
-
-    if (!recreate_cache(airportdb))
+    if (!init_airport_database())
         goto errout;
-    if (have_scenery_manifest) {
-        if (!airport_cache_manifest_compute(bp_xpdir, &scenery_after) ||
-            scenery_after.fingerprint != scenery_before.fingerprint ||
-            scenery_after.input_count != scenery_before.input_count) {
-            logMsg(BP_WARN_LOG "Airport scenery changed while the cache "
-                "was rebuilding; it will be validated again at the next "
-                "simulator start");
-        } else if (!airport_cache_manifest_write(cachedir,
-            &scenery_after)) {
-            logMsg(BP_WARN_LOG "Unable to save the airport scenery cache "
-                "manifest; it will be rebuilt at the next simulator start");
-        }
-    }
     if (!tug_glob_init())
         goto errout;
 
@@ -1649,14 +1700,10 @@ bp_priv_enable(void)
     inited = B_TRUE;
     bp_nosewheel_status_enable();
 
-    free(cachedir);
-
     return (1);
 
 errout:
     bp_nosewheel_status_invalidate(BP_NW_INITIALIZATION_FAILED);
-    if (cachedir != NULL)
-        free(cachedir);
     if (airportdb != NULL)
     {
         airportdb_destroy(airportdb);
@@ -1752,10 +1799,20 @@ bp_do_reload(float u1, float u2, int u3, void *u4)
                 "is no longer idle");
             return (0);
         }
+        reload_rqst = B_FALSE;
         bp_nosewheel_status_invalidate(BP_NW_CORE_RELOAD);
         bp_priv_disable();
-        VERIFY(bp_priv_enable());
-        reload_rqst = B_FALSE;
+        if (!bp_priv_enable()) {
+            reload_rqst = B_FALSE;
+            interface_mode_change_rqst = B_FALSE;
+            legacy_magic_squares_reposition_rqst = B_FALSE;
+            logMsg(BP_ERROR_LOG "BetterPushback reload failed; disabling "
+                "the plugin. Re-enable it in Plugin Admin to retry.");
+            XPLMSpeakString(_("BetterPushback reload failed. Check Log.txt "
+                "and re-enable the plugin."));
+            XPLMDisablePlugin(XPLMGetMyID());
+            return (0);
+        }
     }
     return (0);
 }

@@ -31,6 +31,10 @@ msgid   "Pushback failure: error initialising audio messages. Please "
         "reinstall BetterPushback."
 msgstr  ""
 
+#: src/xplane.c
+msgid   "BetterPushback reload failed. Check Log.txt and re-enable the plugin."
+msgstr  ""
+
 #: src/bp.c:1210 src/bp.c:1221 src/bp.c:1222 src/bp.c:1241 src/bp.c:1740
 msgid   "Pushback failure: aircraft not on ground."
 msgstr  ""

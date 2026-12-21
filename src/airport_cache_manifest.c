@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
 #include "airport_cache_manifest.h"
 
 #include <ctype.h>
@@ -12,6 +15,39 @@
 #define MANIFEST_PATH_CAPACITY 4096U
 #define FNV1A_OFFSET UINT64_C(14695981039346656037)
 #define FNV1A_PRIME UINT64_C(1099511628211)
+
+char *
+airport_cache_resolve_root(const char *sdk_path, int *resolution_error)
+{
+    if (resolution_error != NULL)
+        *resolution_error = 0;
+    if (sdk_path == NULL || sdk_path[0] == '\0') {
+        errno = EINVAL;
+        return NULL;
+    }
+#if !defined(_WIN32)
+    char *resolved = realpath(sdk_path, NULL);
+    int error = errno;
+    if (resolved != NULL) {
+        struct stat status;
+        if (stat(resolved, &status) != 0)
+            error = errno;
+        else if (!S_ISDIR(status.st_mode))
+            error = ENOTDIR;
+        else
+            return resolved;
+        free(resolved);
+    }
+    if (resolution_error != NULL)
+        *resolution_error = error;
+#endif
+    /* Preserve the native SDK path on Windows and if POSIX resolution fails. */
+    size_t size = strlen(sdk_path) + 1;
+    char *fallback = malloc(size);
+    if (fallback != NULL)
+        memcpy(fallback, sdk_path, size);
+    return fallback;
+}
 
 static uint64_t
 hash_bytes(uint64_t hash, const void *data, size_t length)
@@ -212,31 +248,93 @@ manifest_path(char *destination, size_t capacity, const char *cache_directory,
     return path_join(destination, capacity, cache_directory, filename);
 }
 
+static bool
+parse_unsigned(char **cursor, int base, uintmax_t max, uintmax_t *value)
+{
+    char *start = *cursor, *end;
+    while (isspace((unsigned char)*start))
+        start++;
+    if (!isxdigit((unsigned char)*start) ||
+        (base == 10 && !isdigit((unsigned char)*start)))
+        return false;
+    errno = 0;
+    uintmax_t number = strtoumax(start, &end, base);
+    if (errno == ERANGE || end == start || number > max ||
+        (*end != '\0' && !isspace((unsigned char)*end)))
+        return false;
+    *value = number;
+    *cursor = end;
+    return true;
+}
+
+airport_cache_check_t
+airport_cache_manifest_check(const char *cache_directory,
+    const airport_cache_manifest_t *manifest, airport_cache_previous_t *previous)
+{
+    char path[MANIFEST_PATH_CAPACITY];
+    char buffer[128], *cursor = buffer;
+    uintmax_t version, input_count, fingerprint;
+    FILE *file;
+
+    if (previous != NULL)
+        *previous = (airport_cache_previous_t){0};
+    if (manifest == NULL)
+        return AIRPORT_CACHE_INSPECTION_FAILED;
+    if (cache_directory == NULL ||
+        !manifest_path(path, sizeof(path), cache_directory,
+        AIRPORT_CACHE_MANIFEST_FILENAME)) {
+        return AIRPORT_CACHE_READ_ERROR;
+    }
+    file = fopen(path, "rb");
+    if (file == NULL)
+        return errno == ENOENT ? AIRPORT_CACHE_MISSING : AIRPORT_CACHE_READ_ERROR;
+    size_t size = fread(buffer, 1, sizeof(buffer) - 1, file);
+    bool read_error = ferror(file) != 0;
+    if (fclose(file) != 0 || read_error)
+        return AIRPORT_CACHE_READ_ERROR;
+    if (size == sizeof(buffer) - 1 || memchr(buffer, '\0', size) != NULL)
+        return AIRPORT_CACHE_MALFORMED;
+    buffer[size] = '\0';
+    if (!parse_unsigned(&cursor, 10, UINT32_MAX, &version) ||
+        !parse_unsigned(&cursor, 10, UINT64_MAX, &input_count) ||
+        !parse_unsigned(&cursor, 16, UINT64_MAX, &fingerprint))
+        return AIRPORT_CACHE_MALFORMED;
+    while (isspace((unsigned char)*cursor))
+        cursor++;
+    if (*cursor != '\0')
+        return AIRPORT_CACHE_MALFORMED;
+    if (previous != NULL) {
+        *previous = (airport_cache_previous_t){true, (unsigned)version,
+            (uint64_t)input_count, (uint64_t)fingerprint};
+    }
+    if (version != MANIFEST_FORMAT_VERSION)
+        return AIRPORT_CACHE_UNSUPPORTED;
+    return input_count == manifest->input_count &&
+        fingerprint == manifest->fingerprint ? AIRPORT_CACHE_MATCHED :
+        AIRPORT_CACHE_CHANGED;
+}
+
+const char *
+airport_cache_check_name(airport_cache_check_t result)
+{
+    switch (result) {
+    case AIRPORT_CACHE_MATCHED: return "matched";
+    case AIRPORT_CACHE_MISSING: return "missing";
+    case AIRPORT_CACHE_MALFORMED: return "malformed";
+    case AIRPORT_CACHE_UNSUPPORTED: return "unsupported format";
+    case AIRPORT_CACHE_CHANGED: return "inputs changed";
+    case AIRPORT_CACHE_READ_ERROR: return "read error";
+    case AIRPORT_CACHE_INSPECTION_FAILED: return "input inspection failed";
+    }
+    return "unknown";
+}
+
 bool
 airport_cache_manifest_matches(const char *cache_directory,
     const airport_cache_manifest_t *manifest)
 {
-    char path[MANIFEST_PATH_CAPACITY];
-    unsigned version = 0;
-    uint64_t input_count = 0;
-    uint64_t fingerprint = 0;
-    FILE *file;
-
-    if (cache_directory == NULL || manifest == NULL ||
-        !manifest_path(path, sizeof(path), cache_directory,
-        AIRPORT_CACHE_MANIFEST_FILENAME)) {
-        return false;
-    }
-    file = fopen(path, "rb");
-    if (file == NULL)
-        return false;
-    bool parsed = fscanf(file, "%u %" SCNu64 " %" SCNx64, &version,
-        &input_count,
-        &fingerprint) == 3;
-    fclose(file);
-    return parsed && version == MANIFEST_FORMAT_VERSION &&
-        input_count == (uint64_t)manifest->input_count &&
-        fingerprint == manifest->fingerprint;
+    return airport_cache_manifest_check(cache_directory, manifest, NULL) ==
+        AIRPORT_CACHE_MATCHED;
 }
 
 bool

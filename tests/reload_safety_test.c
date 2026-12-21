@@ -19,6 +19,7 @@ typedef int bp_interface_mode_t;
 #define ASSERT(x) assert(x)
 #define VERIFY(x) assert(x)
 #define BP_WARN_LOG ""
+#define BP_ERROR_LOG ""
 #define BP_INTERFACE_MODE_CONFIG_KEY "interface_mode"
 #define BP_NW_CORE_RELOAD 1
 #define logMsg(...) ((void)0)
@@ -49,6 +50,8 @@ static int *bp_conf = &configuration;
 static void *reload_floop_ID = &bp_conf;
 static unsigned writes, saves, schedules, invalidations, disables, enables;
 static unsigned hides, repositions;
+static unsigned sdk_disables, spoken;
+static bool enable_success = true, sdk_enabled = true;
 static bool get_pref_widget_status() { return pref_active; }
 static void set_pref_widget_status(bool active) { pref_active = active; }
 static bool apply_interface_mode(int) { return true; }
@@ -91,8 +94,28 @@ static void conf_set_d(int *, const char *, double value)
 { saved_factor = value; writes++; }
 static bool bp_conf_save() { saves++; return true; }
 static void bp_nosewheel_status_invalidate(int) { invalidations++; }
-static void bp_priv_disable() { disables++; }
-static bool bp_priv_enable() { enables++; return true; }
+static void bp_priv_disable() { assert(inited); inited = false; disables++; }
+static bool bp_priv_enable() {
+    assert(!inited && !reload_rqst);
+    enables++;
+    inited = enable_success;
+    if (!enable_success) {
+        interface_mode_change_rqst = legacy_magic_squares_reposition_rqst =
+            reload_rqst = true;
+    }
+    return enable_success;
+}
+static int XPLMGetMyID() { return 73; }
+static void XPLMDisablePlugin(int id) {
+    assert(id == 73 && !inited && !reload_rqst && !interface_mode_change_rqst &&
+        !legacy_magic_squares_reposition_rqst);
+    sdk_enabled = false;
+    sdk_disables++;
+}
+static void XPLMSpeakString(const char *message) {
+    assert(std::strstr(message, "reload failed") != NULL);
+    spoken++;
+}
 static void XPLMScheduleFlightLoop(void *, int, int) { schedules++; }
 static void bp_sched_reload(void);
 
@@ -117,6 +140,8 @@ static void reset()
     interface_mode_change_rqst = legacy_magic_squares_reposition_rqst = false;
     writes = saves = schedules = invalidations = disables = enables = 0;
     hides = repositions = 0;
+    sdk_disables = spoken = 0;
+    enable_success = sdk_enabled = inited = true;
     window.save_disabled = false;
     window.pushback_speed_selection = 0;
     window.tug_model.clear();
@@ -231,5 +256,17 @@ int main(int argc, char **argv)
         bp_do_reload(0, 0, 0, NULL);
         assert(invalidations == 1 && disables == 1 && enables == 1);
     }
+    reset();
+    enable_success = false;
+    bp_sched_reload();
+    bp_do_reload(0, 0, 0, NULL);
+    assert(disables == 1 && enables == 1 && sdk_disables == 1 && spoken == 1);
+    assert(!sdk_enabled && !inited && !reload_rqst);
+    bp_do_reload(0, 0, 0, NULL);
+    assert(disables == 1 && enables == 1 && !repositions);
+    enable_success = true;
+    assert(bp_priv_enable()); /* Plugin Admin retry */
+    sdk_enabled = true;
+    assert(inited && enables == 2);
     puts("Preferences save/reload safety: all cases passed");
 }
