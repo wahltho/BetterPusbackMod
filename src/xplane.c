@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <inttypes.h>
 
 #include <XPLMMenus.h>
 #include <XPLMUtilities.h>
@@ -1518,18 +1519,22 @@ init_airport_database(void)
             "falling back to the library's path-only cache check", cachedir,
             airport_cache_check_name(result), inspection_ms);
     } else {
+        char identity[96];
+        snprintf(identity, sizeof(identity), "%" PRIu64
+            " inputs, fingerprint %016" PRIx64, (uint64_t)scenery_before.input_count,
+            scenery_before.fingerprint);
         logMsg(BP_INFO_LOG "Airport cache %s: manifest %s "
-            "(%llu inputs, fingerprint %016llx, %.1f ms); %s", cachedir,
-            airport_cache_check_name(result),
-            (unsigned long long)scenery_before.input_count,
-            (unsigned long long)scenery_before.fingerprint, inspection_ms,
+            "(%s, %.1f ms); %s", cachedir,
+            airport_cache_check_name(result), identity, inspection_ms,
             result == AIRPORT_CACHE_MATCHED ? "checking library cache" :
             "invalidating library cache");
-        if (result != AIRPORT_CACHE_MATCHED && previous.available)
+        if (result != AIRPORT_CACHE_MATCHED && previous.available) {
+            snprintf(identity, sizeof(identity), "%" PRIu64
+                " inputs, fingerprint %016" PRIx64, previous.input_count,
+                previous.fingerprint);
             logMsg(BP_INFO_LOG "Previous airport cache manifest: format %u, "
-                "%llu inputs, fingerprint %016llx", previous.version,
-                (unsigned long long)previous.input_count,
-                (unsigned long long)previous.fingerprint);
+                "%s", previous.version, identity);
+        }
         if (result != AIRPORT_CACHE_MATCHED &&
             !airport_cache_manifest_invalidate(cachedir)) {
             logMsg(BP_ERROR_LOG "Unable to invalidate the stale "
