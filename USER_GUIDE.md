@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.6`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.7`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -30,6 +30,15 @@ handoff are unchanged.
 
 Revision 3 adds the optional experimental articulated towbar tug. It retains
 the existing standard tug selection by default.
+
+Revision 7 checks automatic planned and recalled routes against the same
+minimum turning radius used by the planner, for every tug and speed. If a
+saved route contains an inadmissibly tight turn, replan before starting.
+The saved route remains available for more favorable conditions; a new
+Legacy route after such a rejection is used for that operation only. Gate
+route slots can still be explicitly replaced through the existing prompt.
+The driving controller, parking-brake handoff and 1 metre / 1 degree
+Legacy matching limits are unchanged.
 
 ## 1. Install and open
 

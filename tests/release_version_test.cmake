@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
 include("${CMAKE_CURRENT_LIST_DIR}/../src/plugin_version.cmake")
 
-if(NOT BP_PLUGIN_VERSION STREQUAL "${BP_UPSTREAM_VERSION}-wahltho.6")
+if(NOT BP_PLUGIN_VERSION STREQUAL "${BP_UPSTREAM_VERSION}-wahltho.7")
     message(FATAL_ERROR "Fork identity or numeric upstream baseline lost")
 endif()
 if(NOT BP_UPSTREAM_VERSION STREQUAL "v1.17")
