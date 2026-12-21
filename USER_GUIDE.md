@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.7`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.8`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -39,6 +39,10 @@ Legacy route after such a rejection is used for that operation only. Gate
 route slots can still be explicitly replaced through the existing prompt.
 The driving controller, parking-brake handoff and 1 metre / 1 degree
 Legacy matching limits are unchanged.
+
+Revision 8 fixes aircraft classification before the pushback engine is
+initialized, including cold starts, aircraft changes and plugin reloads.
+It does not change automatic route admission or pushback motion.
 
 ## 1. Install and open
 
