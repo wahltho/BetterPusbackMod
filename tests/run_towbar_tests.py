@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 from towbar_source import without_towbar
+from route_feasibility_source import without_route_feasibility
 import run_pushback_speed_tests as fixture
 
 repo = Path(__file__).resolve().parents[1]
@@ -13,7 +14,7 @@ base = "b51c77b445f4f52916c8b19dd1962bdab42fa406"
 for path in ("src/bp.c", "src/tug.c", "src/tug.h", "src/cfg.cpp", "src/cfg.h"):
     original = subprocess.check_output(["git", "show", f"{base}:{path}"],
                                        cwd=repo, text=True)
-    assert without_towbar((repo / path).read_text()) == original, path
+    assert without_towbar(without_route_feasibility(path, (repo / path).read_text())) == original, path
 
 for path in ("src/cfg.cpp", "src/cfg.h", "src/tug.c", "data/po/strings.pot"):
     text = (repo / path).read_text()

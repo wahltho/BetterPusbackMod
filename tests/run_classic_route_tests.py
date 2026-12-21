@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 from route_projection_source import without_route_projection
+from route_feasibility_source import without_route_feasibility
 
 
 def block(source, start):
@@ -55,7 +56,7 @@ assert late.index("if (!late_plan_end_cond())") < late.index("route_save_legacy(
 assert block(late, late.index("if (!late_plan_end_cond())")).endswith("return;\n        }")
 assert bp_start.index("if (!bp_can_start(") < bp_start.index("route_save_legacy(")
 assert controller.count("route_save_legacy(&bp.segs);") == 2
-assert "route_save_legacy(" not in function(camera, "bp_cam_stop")
+assert "route_save_legacy(" not in function(camera, "bp_cam_close")
 call_tug = xplane[xplane.index("bool_t keep_legacy_plan ="):
     xplane.index("if (!bp_start())", xplane.index("bool_t keep_legacy_plan ="))]
 assert "bp_get_interface_mode" not in call_tug
@@ -63,7 +64,7 @@ assert "bp_fast_ground_handling" not in call_tug
 
 # Only conversion/transaction changes; matching and saving stay unchanged.
 driving = (repo / "src/driving.c").read_text()
-pre_projection = without_route_projection(driving)
+pre_projection = without_route_projection(without_route_feasibility("driving.c", driving))
 original = subprocess.check_output(
     ["git", "show", "v1.13:src/driving.c"], cwd=repo, text=True)
 for name in ("route_load", "route_save"):
@@ -74,8 +75,8 @@ assert block(driving, driving.index("static int\nroute_table_compar")) == block(
     upstream, upstream.index("static int\nroute_table_compar"))
 
 extracted = "\n\n".join((
-    "static void planner_open(void) {\n" + emergency + " else " + classic
-        + " else { ++default_planner_calls; }\n}",
+    "static void planner_open(void) {\nbool_t rejected_route = B_FALSE;\n" + emergency + " else " + classic
+        + " else { ++default_planner_calls; }\n(void)rejected_route;\n}",
     "static void start_push(void) {\n" + start_save + "\n}",
     function(controller, "late_plan_end_cond"),
     "static void accept_late_plan(void) {\n" + late + "\n}",

@@ -1425,3 +1425,7 @@ msgstr  ""
 #: src/xplane.c:1518
 msgid   "Ground Operations: Expand/Collapse"
 msgstr  ""
+
+#: src/bp.c
+msgid   "Pushback route is too tight for the current steering limits. Please replan."
+msgstr  ""

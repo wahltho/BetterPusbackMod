@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 import run_pushback_speed_tests as fixture
 from route_projection_source import (BASELINE, without_route_projection,
                                      without_route_projection_header)
+from route_feasibility_source import without_route_feasibility
 
 REPO = Path(__file__).resolve().parents[1]
 LIB = REPO.parent / 'libacfutils'
@@ -83,11 +84,11 @@ def trace_cases(path):
 
 def prepare(out, trace):
     fixture.protection()
-    driving=(REPO/'src/driving.c').read_text()
+    driving=without_route_feasibility('driving.c', (REPO/'src/driving.c').read_text())
     frozen=subprocess.check_output(['git','show',BASELINE+':src/driving.c'],
                                    cwd=REPO,text=True)
     assert without_route_projection(driving)==frozen
-    header=(REPO/'src/driving.h').read_text()
+    header=without_route_feasibility('driving.h', (REPO/'src/driving.h').read_text())
     assert without_route_projection_header(header)==subprocess.check_output(
         ['git','show',BASELINE+':src/driving.h'],cwd=REPO,text=True)
     # Mutations of conversion, constants, transaction and matching must fail.
