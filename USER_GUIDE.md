@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.8`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.9`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -327,7 +327,13 @@ modification time of each active `apt.dat` when the plugin starts. If custom or
 global airport scenery has changed, its derived airport database is rebuilt
 automatically. Saved push-route slots are stored separately and are not removed
 by this rebuild. The first startup after a scenery change can therefore take
-longer than usual.
+longer than usual. On macOS and Linux, launching the same installation through
+a symbolic link or its physical path uses the same canonical airport cache
+root. Log.txt reports the scenery-manifest check and the library cache
+initialization duration. A matching scenery manifest does not rule out a
+library rebuild (for example, after an AIRAC update). If an explicit plugin
+reload fails, BetterPushback disables itself rather than aborting the simulator;
+check Log.txt and re-enable it using Plugin Admin to retry.
 
 ## 6. Emergency Tow
 
