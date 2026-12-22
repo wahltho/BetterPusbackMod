@@ -49,6 +49,24 @@ struct bp_airport_cache_service {
         if (!outgoing.empty()) throw std::runtime_error("overlapping airport cache control frames");
         outgoing = frame(inv, seq_out++, t, b); written = 0;
     }
+    Io flush_control(size_t &budget) {
+        const size_t count = std::min(budget, outgoing.size()-written);
+        size_t sent = 0;
+        Io io = transport->write(outgoing.data()+written, count, sent);
+        if (io == Io::Again) return io;
+        if (io != Io::Data || !sent || sent > count) {
+            fail(seq_out == 2 ?
+                "airport cache helper refused START (missing or incompatible helper)" :
+                "airport cache control pipe closed");
+            return Io::Error;
+        }
+        written += sent; budget -= sent;
+        if (written == outgoing.size()) {
+            outgoing.clear();
+            if (phase == Phase::Grant) phase = Phase::Done;
+        }
+        return Io::Data;
+    }
     void next_frame() {
         ++seq_in; header_used = body_used = data_used = 0; body.clear();
     }
@@ -141,19 +159,9 @@ struct bp_airport_cache_service {
                 continue;
             }
             if (!outgoing.empty()) {
-                size_t sent;
-                Io io = transport->write(outgoing.data()+written,
-                    std::min(budget, outgoing.size()-written), sent);
+                Io io = flush_control(budget);
                 if (io == Io::Again) break;
-                if (io != Io::Data || !sent || sent > budget || sent > outgoing.size()-written)
-                    return fail(seq_out == 2 ?
-                        "airport cache helper refused START (missing or incompatible helper)" :
-                        "airport cache control pipe closed");
-                written += sent; budget -= sent;
-                if (written == outgoing.size()) {
-                    outgoing.clear();
-                    if (phase == Phase::Grant) phase = Phase::Done;
-                }
+                if (io != Io::Data) return state;
                 continue;
             }
             if (header_used == header_size && body_used == body.size()) {
@@ -241,6 +249,10 @@ extern "C" bp_airport_cache_service_t *bp_airport_cache_start(const char *root,
             s->fail(error.c_str()); return s.release();
         }
         s->control(Type::Start, start_body());
+        // Let the worker discover sources during simulator startup. A pending
+        // or partial nonblocking write resumes on the first flight-loop poll.
+        size_t budget = s->outgoing.size();
+        s->flush_control(budget);
         return s.release();
     } catch (const std::exception &e) { if (s) s->fail(e.what()); }
     catch (...) { if (s) s->fail("airport cache startup failed"); }

@@ -112,7 +112,7 @@ std::vector<Source> discover_apt(const Root &root, Progress progress, void *user
             Source s;
             bool present = false;
             if (absolute) {
-                if (!directory_exists(pack)) fail("absolute scenery pack unavailable");
+                if (!directory_exists(pack)) fail("RETRY: absolute scenery pack unavailable");
                 Source diagnostic;
                 bool corrected = source(join(pack, suffix), custom_apt, diagnostic);
                 // Embedded drive colons and extended namespace prefixes
@@ -125,7 +125,7 @@ std::vector<Source> discover_apt(const Root &root, Progress progress, void *user
                     progress("absolute-airport-source-unsupported", user);
             } else {
                 std::string operative = join(root.path, pack);
-                if (!directory_exists(operative)) fail("enabled scenery pack unavailable");
+                if (!directory_exists(operative)) fail("RETRY: enabled scenery pack unavailable");
                 present = source(join(operative, suffix), custom_apt, s);
             }
             if (!present) continue;
@@ -249,7 +249,7 @@ void discover_cifp(InputPlan &plan, const Airports &airports,
             }
         });
     }
-    // In-place edits need not update a directory timestamp. Re-open every
+    // In-place edits need not update a directory timestamp. Recheck every
     // relevant candidate (including shadowed candidates) after BOTH scans,
     // and repeat the complete selected AIRAC/provider guard. The directory
     // bracket detects competing additions/removals/absence transitions.

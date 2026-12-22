@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shlex
 import struct
 import subprocess
@@ -15,7 +16,7 @@ SRC = REPO / "src/airport_catalog"
 
 
 def build(directory, cxx):
-    flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror"]
+    flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-DBPB_TEST_SOURCE_IO"]
     flags += shlex.split(os.environ.get("CACHE_TEST_CXXFLAGS", ""))
     objects = []
     for name in ("apt_parser", "cifp_facts"):
@@ -183,6 +184,19 @@ def run_tests(exe, base):
     unicode_pack.mkdir()
     put(ini, custom_line + "  SCENERY_PACK Custom Scenery/Pack \u00e4\u6d77/  \r\n" + marker)
     assert expect(invoke(), "HIT", (0, 0)) == first
+    put(ini, custom_line + marker)
+
+    # Startup can briefly expose the previous scenery list. Missing enabled
+    # packs must request a retry, never allow an incomplete publication.
+    before_missing = snapshot()
+    put(ini, custom_line + "SCENERY_PACK Custom Scenery/Not yet present/\n" + marker)
+    assert "RETRY: enabled scenery pack unavailable" in invoke(result=2)
+    assert snapshot() == before_missing
+    (scenery / "Not yet present").mkdir()
+    assert expect(invoke(), "HIT", (0, 0)) == first
+    put(ini, custom_line + f"SCENERY_PACK {(base / 'abs not yet present').as_posix()}/\n" + marker)
+    assert "RETRY: absolute scenery pack unavailable" in invoke(result=2)
+    assert snapshot() == before_missing
     put(ini, custom_line + marker)
 
     put(override, "NO APPROACH\n")
@@ -579,6 +593,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cxx", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--compile-only", action="store_true")
+    parser.add_argument("--require-windows-fast-probe", action="store_true",
+                        help="require the by-name metadata path on the native Windows test volume")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bpb-cache-test-") as temp:
         directory = Path(temp)
@@ -587,4 +603,30 @@ if __name__ == "__main__":
             print("B2 standalone driver compiled and linked")
         else:
             subprocess.run([str(binary), "path-tests"], check=True, timeout=30)
+            if os.name == "nt":
+                probe = directory / "metadata \u00e4\u6d77.dat"
+                put(probe, "sample contents\n")
+                out = subprocess.check_output([str(binary), "metadata-probe"],
+                    input=probe.as_posix() + "\n", text=True, encoding="utf-8", timeout=30).strip()
+                assert out in ("BY_NAME", "HANDLE_FALLBACK"), out
+                if args.require_windows_fast_probe:
+                    assert out == "BY_NAME", out
+                print("Windows metadata/handle parity:", out)
+                # Deny read access only on a temporary fixture; always remove
+                # the deny ACE before TemporaryDirectory cleanup.
+                sid = re.search(rb"S-1-[0-9-]+", subprocess.check_output(
+                    ["whoami", "/user", "/fo", "csv", "/nh"])).group().decode("ascii")
+                try:
+                    subprocess.run(["icacls", str(probe), "/deny", f"*{sid}:(R)"],
+                                   check=True, stdout=subprocess.DEVNULL)
+                    denied = subprocess.run([str(binary), "metadata-probe-denied"],
+                        input=probe.as_posix() + "\n", text=True, encoding="utf-8",
+                        capture_output=True, timeout=30)
+                    assert denied.returncode == 2 and "ERROR " in denied.stdout, denied
+                finally:
+                    subprocess.run(["icacls", str(probe), "/remove:d", f"*{sid}"],
+                                   check=True, stdout=subprocess.DEVNULL)
+                print("Windows denied-read fixture rejected")
+            elif args.require_windows_fast_probe:
+                raise SystemExit("Native Windows required for fast-probe acceptance")
             run_tests(binary, directory)

@@ -78,3 +78,72 @@ against the full legacy local catalog.
 
 No production build, package, deployment, commit or push is part of this
 source-validation step.
+
+## Local simulator measurement and performance follow-up
+
+Installed v1.17-wahltho.11, first cache construction on the actual local
+X-Plane 12 scenery: 6,512 airports, 103,260 ramps. Helper preparation took
+196.659 s, handoff 3.873 s, publication 33.951 s, total 234.484 s. Approximately
+150 s elapsed between plugin enable and the first START; enable to ready was
+approximately 385 s. A worker sample was dominated by file opens during CIFP
+discovery (88 of 89 samples), not parser calculation.
+
+The Zibo port's existing source-cache strategy separates path metadata from
+content reads. BPB now follows that approach on POSIX: regular-file probes
+use stat and read-access checks, retaining identity, size, mtime and ctime.
+Only actual content reads open the source and still validate the descriptor
+and path. The POSIX path is shared by macOS and Linux.
+
+This changes the original Stage B open-access contract deliberately: POSIX
+metadata reuse verifies file identity, version and effective read permission,
+not whether a fresh open would succeed at this instant (for example during a
+temporary Linux write lease). Such an open-only failure does not invalidate
+unchanged cached facts. A required content read still opens and validates the
+source and fails closed if it cannot be read. Every P0/P1/P2 metadata and
+provider revalidation remains in place. This distinction must be accepted
+before release; it is not exact equivalence to the original open-based probe.
+
+An isolated helper run against the same local scenery after this correction
+returned 6,512 airports and 103,260 ramps on both runs:
+
+| Metric | First build | Unchanged cache |
+|---|---:|---:|
+| Prepare | 74.572 s | 1.546 s |
+| Handoff | 0.246 s | 0.229 s |
+| Publication/revalidation | 0.675 s | 0.657 s |
+| Helper total | 75.494 s | 2.433 s |
+
+KSEA query results were unchanged (three airports, 268 ramps). These are
+isolated dry-run timings, not a simulator acceptance test; filesystem cache
+state and host workload were not controlled between the installed and isolated
+runs. A further startup correction submits START immediately after spawn via the
+nonblocking transport, without issuing GRANT or adopting the catalog outside
+the normal flight-loop poll. Unavailable enabled scenery packs request the
+existing bounded retry instead of publishing incomplete data.
+
+## Cross-platform metadata follow-up
+
+On Windows, the optional Win32 `GetFileInformationByName` function supplies
+the file version and full volume/file identity (`FileStatBasicByNameInfo`),
+and the effective access mask (`FileStatByNameInfo`). Both snapshots must
+agree. The fast path is limited to regular files with compatible 64-bit file
+IDs represented in the existing 128-bit identity on recognized disk devices;
+reparse points, unusual
+identities, missing files, unsupported API/filesystem and uncertain access
+fall back to the original handle-based probe. No new import or minimum Windows
+version is imposed. The full basic information class is available starting
+with Windows 11 24H2; older or unsupported systems retain the handle path.
+The fast path has the same open-only failure limitation as POSIX metadata
+reuse; actual source reads still use the checked handle path.
+
+Reference: [GetFileInformationByName](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-getfileinformationbyname),
+[FILE_STAT_BASIC_INFORMATION](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-file_stat_basic_information).
+
+Validation: the standalone actual-parser cache/mutation suite passed on macOS
+and in the Linux x64 build container as an unprivileged user. Linux transport
+and real-worker integration suites also passed. The Windows standalone driver
+compiled and linked via MinGW (including the established `bpb-cross` toolchain
+with its Windows target define), including the native metadata/handle parity
+and denied-read fixtures. A native Windows run with `--require-windows-fast-probe` is still
+needed to prove use of the fast path on the intended filesystem and measure
+its startup time. No production build or deployment performed.

@@ -38,9 +38,16 @@ bp_airport_cache_state_t poll(Service &s, bp_airport_catalog_t **owner) {
     return state;
 }
 void run(const std::string &root, const std::string &plugin,
-    bp_airport_cache_state_t expected, bool grant, bool force = false) {
+    bp_airport_cache_state_t expected, bool grant, bool force = false,
+    bool early_start = false) {
     const auto releases = fake_releases;
     auto s = start(root, plugin, force);
+    if (early_start) {
+        auto tick = Clock::now();
+        while (!exists(root+"/prepared") && elapsed(tick) < 5000) tick_pause();
+        assert(exists(root+"/prepared") && !exists(root+"/published"));
+        assert(fake_releases == releases);
+    }
     bp_airport_catalog_t *owner = nullptr;
     auto begin = Clock::now();
     bp_airport_cache_state_t state;
@@ -161,6 +168,7 @@ int main(int argc, char **argv) {
     if (argc == 5) { cancelled(base+"/death", real, "/prepared", true); return 1; }
     bootstrap(base+"/no-start", real, false);
     bootstrap(base+"/bad-start", real, true);
+    run(base+"/early-start", real, BP_CACHE_READY, true, false, true);
     run(base+"/large", real, BP_CACHE_READY, true);
     run(base+"/empty", real, BP_CACHE_READY, true);
     run(base+"/hit", real, BP_CACHE_READY, true);

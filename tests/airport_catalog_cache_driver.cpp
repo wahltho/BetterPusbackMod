@@ -8,6 +8,11 @@
 namespace bpapt {
 bool test_real_parse_apt(FILE *, Airports &, std::string &);
 bool test_real_parse_cifp(FILE *, CifpFacts &, std::string &);
+#if defined(_WIN32) && defined(BPB_TEST_SOURCE_IO)
+namespace cache_detail {
+bool test_win_name_probe(const std::string &, Metadata &);
+}
+#endif
 }
 
 namespace {
@@ -99,6 +104,32 @@ int main(int argc, char **argv)
         path_tests();
         return 0;
     }
+#if defined(_WIN32) && defined(BPB_TEST_SOURCE_IO)
+    if (argc == 2 && (std::string(argv[1]) == "metadata-probe" ||
+        std::string(argv[1]) == "metadata-probe-denied")) {
+        using namespace bpapt::cache_detail;
+        std::string path;
+        assert(std::getline(std::cin, path));
+        try {
+            Metadata fast, probed;
+            const bool available = test_win_name_probe(path, fast);
+            if (std::string(argv[1]) == "metadata-probe-denied") {
+                if (available) return 4;
+                return probe_file(path, probed) ? 4 : 3;
+            }
+            if (!probe_file(path, probed)) return 3;
+            if (available) assert(fast == probed);
+            SourceFile opened(path);
+            assert(probed == opened.metadata());
+            opened.finish(false);
+            std::cout << (available ? "BY_NAME" : "HANDLE_FALLBACK") << std::endl;
+            return 0;
+        } catch (const std::runtime_error &e) {
+            std::cout << "ERROR " << e.what() << std::endl;
+            return 2;
+        }
+    }
+#endif
     if (argc != 3) return 99;
     mode = argv[1];
     std::string root, error;

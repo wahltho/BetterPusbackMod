@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 CAT = SRC / "airport_catalog"
 TEST = ROOT / "tests"
-CASES = """no-start bad-start large empty hit progress absolute-warning busy prepare-fail publish-fail prepare-retry publish-retry
+CASES = """no-start bad-start early-start large empty hit progress absolute-warning busy prepare-fail publish-fail prepare-retry publish-retry
 invalid lower-ident lower-icao heading-360 adopt-fail missing block async-block supervisor-death cancel-p2 death digest wrong-epoch wrong-nonce sequence overlong
 truncated prepared-mismatch premature-done duplicate-ident forced-hit done-mismatch trailing duplicate bad-exit fragmented split-data
 delayed-exit early-eof early-eof-fail postgrant async-postgrant""".split()
