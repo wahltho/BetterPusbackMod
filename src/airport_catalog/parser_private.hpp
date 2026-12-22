@@ -11,6 +11,7 @@
 #include "catalog_types.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
@@ -130,13 +131,14 @@ public:
 #endif
     }
     bool floating(const std::string &s, float &out) const {
-        char *end;
 #ifdef _WIN32
-        out = _strtof_l(s.c_str(), &end, loc);
+        // The MSVCRT toolchain has _sscanf_l but not _strtof_l.
+        return _sscanf_l(s.c_str(), "%f", loc, &out) == 1;
 #else
+        char *end;
         out = strtof_l(s.c_str(), &end, loc);
-#endif
         return end != s.c_str();
+#endif
     }
     bool integer(const std::string &s, int &out) const {
         size_t i = 0;
