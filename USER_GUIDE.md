@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.10`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.11`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -327,18 +327,23 @@ profile can have two independent route slots.
 If no unique published start is recognized, plan the route normally for the
 current operation. The panel and log explain why persistent saving is disabled.
 
-BetterPushback checks the active scenery order and the existence, size, and
-modification time of each active `apt.dat` when the plugin starts. If custom or
-global airport scenery has changed, its derived airport database is rebuilt
-automatically. Saved push-route slots are stored separately and are not removed
-by this rebuild. The first startup after a scenery change can therefore take
-longer than usual. On macOS and Linux, launching the same installation through
-a symbolic link or its physical path uses the same canonical airport cache
-root. Log.txt reports the scenery-manifest check and the library cache
-initialization duration. A matching scenery manifest does not rule out a
-library rebuild (for example, after an AIRAC update). If an explicit plugin
-reload fails, BetterPushback disables itself rather than aborting the simulator;
-check Log.txt and re-enable it using Plugin Admin to retry.
+BetterPushback prepares its airport and ramp catalog in a separate background
+process. The helper checks the effective scenery order, active `apt.dat`
+and relevant navigation inputs, and reuses an unchanged compact cache.
+X-Plane can continue loading while the cache is checked or rebuilt. Until
+the catalog is validated, the plugin menu displays its preparation status
+and pushback commands are unavailable (they are not queued).
+
+Saved push-route slots are stored separately and are not removed by a cache
+rebuild. The new cache is under `Output/caches/BetterPushbackAirports.v2.cache`;
+the previous airport cache is not deleted or rewritten. Launching the same
+installation through an alias or its physical path uses the same physical
+cache root. If preparation fails, check `Log.txt` and use **Reload
+BetterPushback** to retry. **Rebuild airport cache** forces a fresh
+preparation while the plugin is idle. Both actions are unavailable during
+active pushback or route planning. The read-only dataref
+`bp/airport_cache_ready` is 1 only when the catalog and operational plugin
+are ready for use.
 
 ## 6. Emergency Tow
 

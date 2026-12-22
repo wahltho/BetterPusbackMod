@@ -44,6 +44,7 @@ SIGNING_CERTIFICATE := $(shell security find-certificate -Z -c \
 TEAM_ID := $(shell security find-certificate -c "Developer ID Application:" | \
     grep "alis" | awk 'NF { print $$NF }' | tr -d \(\)\")
 XP_PLUGIN := mac_x64/BetterPushback.xpl
+XP_CACHE_HELPER := mac_x64/bpb-airport-cache
 ZIPNAME := $(shell mktemp -u /tmp/bp.XXXXXX).zip
 UPLOAD_INFO_PLIST := $(TOPDIR)/UploadInfo.plist
 REQUEST_INFO_PLIST := $(TOPDIR)/RequestInfo.plist
@@ -85,6 +86,8 @@ codesign :
 	$(VERB) $(CODESIGN) -v $(XP_PLUGIN) 2> /dev/null || \
 	    $(CODESIGN) -s $(SIGNING_CERTIFICATE) \
 	    --options runtime --timestamp $(XP_PLUGIN)
+	$(VERB) $(CODESIGN) -s $(SIGNING_CERTIFICATE) --force \
+	    --options runtime --timestamp $(XP_CACHE_HELPER)
 
 notarize : codesign
 	@echo "Replacing export options..."
@@ -93,7 +96,7 @@ notarize : codesign
 	    $(SIGNING_CERTIFICATE) $(EXPORT_OPTS)
 	$(VERB) $(PLUTIL) -replace teamID -string $(TEAM_ID) $(EXPORT_OPTS)
 	@echo "Packaging into ZIP..."
-	$(VERB) $(ZIP) $(ZIPNAME) $(XP_PLUGIN)
+	$(VERB) $(ZIP) $(ZIPNAME) $(XP_PLUGIN) $(XP_CACHE_HELPER)
 	@echo "Uploading for notarization..."
 	$(VERB) $(ALTOOL) --notarize-app --primary-bundle-id \
 	    "x-plane.BetterPushback" -u $(DEVELOPER_USERNAME) \

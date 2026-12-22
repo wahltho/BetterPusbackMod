@@ -87,6 +87,7 @@ file(GLOB ICONV_PREFIX "${LIBACFUTILS}/libiconv/libiconv-${PLAT_LONG}")
 file(GLOB CURL_PREFIX "${LIBACFUTILS}/curl/libcurl-${PLAT_LONG}")
 
 file(GLOB SRC *.cpp *.c  "imgui/*.cpp" "imgui/misc/cpp/*.cpp"  "imgui/misc/freetype/*.cpp"   "ImgWindow/*.cpp")
+list(REMOVE_ITEM SRC "${CMAKE_CURRENT_SOURCE_DIR}/airport_cache_manifest.c")
 file(GLOB HDR "*.h" "imgui/*.h" "imgui/misc/cpp/*.h" "imgui/misc/freetype/*.h"  "ImgWindow/*.h"  "Font/*.h")
 
 set(ALL_SRC ${SRC} ${HDR})
@@ -142,7 +143,8 @@ add_definitions(-DXPLM200=1 -DXPLM210=1 -DXPLM300=1 -DXPLM301=1 -DXPLM303=1 -DXP
 if(APPLE)
 	add_definitions(-DAPL=1 -DIBM=0 -DLIN=0)
 elseif(WIN32)
-	add_definitions(-DAPL=0 -DIBM=1 -DLIN=0 -D_WIN32_WINNT=0x0600)
+	add_definitions(-DAPL=0 -DIBM=1 -DLIN=0)
+	target_compile_definitions(bp PRIVATE _WIN32_WINNT=0x0600)
 else()
 	add_definitions(-DAPL=0 -DIBM=0 -DLIN=1)
 endif()
@@ -245,6 +247,67 @@ target_link_libraries(bp
 
 find_package(Threads REQUIRED)
 target_link_libraries(bp Threads::Threads)
+
+# The cache helper has no simulator or libacfutils dependencies.  Pin both
+# binaries to the same airport-provider source identity.
+set(BP_AIRPORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/airport_catalog")
+if(WIN32)
+    set(BP_AIRPORT_TRANSPORT "${BP_AIRPORT_DIR}/transport_win.cpp")
+else()
+    set(BP_AIRPORT_TRANSPORT "${BP_AIRPORT_DIR}/transport_posix.cpp")
+endif()
+set(BP_AIRPORT_COMMON
+    "${BP_AIRPORT_DIR}/protocol.cpp"
+    "${BP_AIRPORT_DIR}/query_wire.cpp"
+    "${BP_AIRPORT_TRANSPORT}")
+target_sources(bp PRIVATE ${BP_AIRPORT_COMMON})
+add_executable(bpb-airport-cache
+    "${BP_AIRPORT_DIR}/worker_main.cpp"
+    "${BP_AIRPORT_DIR}/input_plan.cpp"
+    "${BP_AIRPORT_DIR}/source_io.cpp"
+    "${BP_AIRPORT_DIR}/apt_parser.cpp"
+    "${BP_AIRPORT_DIR}/cifp_facts.cpp"
+    "${BP_AIRPORT_DIR}/cache_store.cpp"
+    ${BP_AIRPORT_COMMON})
+target_link_libraries(bpb-airport-cache PRIVATE Threads::Threads)
+if(CMAKE_DL_LIBS)
+    target_link_libraries(bp ${CMAKE_DL_LIBS})
+    target_link_libraries(bpb-airport-cache PRIVATE ${CMAKE_DL_LIBS})
+endif()
+if(WIN32)
+    target_compile_definitions(bpb-airport-cache PRIVATE _WIN32_WINNT=0x0602)
+    target_link_libraries(bpb-airport-cache PRIVATE bcrypt)
+    set_target_properties(bpb-airport-cache PROPERTIES LINK_FLAGS
+        "-municode -static -static-libgcc -static-libstdc++")
+endif()
+set_target_properties(bpb-airport-cache PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+    "${CMAKE_CURRENT_SOURCE_DIR}/../${PLUGIN_BIN_OUTDIR}")
+add_dependencies(bp bpb-airport-cache)
+file(GLOB BP_AIRPORT_ID_FILES "${BP_AIRPORT_DIR}/*.cpp"
+    "${BP_AIRPORT_DIR}/*.hpp")
+list(APPEND BP_AIRPORT_ID_FILES "${CMAKE_CURRENT_SOURCE_DIR}/airport_catalog.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/airport_catalog.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/airport_cache_service.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/airport_cache_service.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/xplane.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/xplane.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bp.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/gate_route_cache.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/gate_route_cache.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+list(SORT BP_AIRPORT_ID_FILES)
+set(BP_AIRPORT_ID "")
+foreach(source IN LISTS BP_AIRPORT_ID_FILES)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+    file(SHA256 "${source}" source_hash)
+    string(APPEND BP_AIRPORT_ID "${source_hash}")
+endforeach()
+string(SHA256 BP_AIRPORT_ID "${BP_AIRPORT_ID}")
+foreach(target bp bpb-airport-cache)
+    target_compile_definitions(${target} PRIVATE
+        BP_AIRPORT_CACHE_BUILD_ID="${BP_AIRPORT_ID}")
+endforeach()
 
 set(BP_TRACE_FINGERPRINT "")
 foreach(trace_source bp.c driving.c xplane.c trace.cpp trace.h)

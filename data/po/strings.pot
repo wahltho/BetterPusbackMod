@@ -1433,3 +1433,27 @@ msgstr  ""
 #: src/bp.c
 msgid   "Pushback route is too tight for the current steering limits. Please replan."
 msgstr  ""
+
+#: src/xplane.c
+msgid   "Rebuild airport cache"
+msgstr  ""
+
+#: src/xplane.c
+msgid   "Checking airport cache"
+msgstr  ""
+
+#: src/xplane.c
+msgid   "Airport cache startup failed; reload to retry"
+msgstr  ""
+
+#: src/xplane.c
+msgid   "Airport cache activation failed; reload to retry"
+msgstr  ""
+
+#: src/xplane.c
+msgid   "Airport cache busy; retrying"
+msgstr  ""
+
+#: src/xplane.c
+msgid   "Airport cache ready"
+msgstr  ""

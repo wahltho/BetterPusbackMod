@@ -7,8 +7,12 @@ libacfutils_dir=$(CDPATH= cd -- "$repo_dir/../libacfutils" && pwd)
 test_root=$(mktemp -d)
 trap 'rm -rf "$test_root"' EXIT HUP INT TERM
 
+platform="-DAPL=0 -DIBM=0 -DLIN=1"
+if [ "$(uname)" = Darwin ]; then
+    platform="-DAPL=1 -DIBM=0 -DLIN=0"
+fi
 cc -std=c99 -Wall -Wextra -Werror \
-    -D_GNU_SOURCE -DAPL=0 -DIBM=0 -DLIN=1 \
+    -D_GNU_SOURCE $platform \
     -DXPLM200=1 -DXPLM300=1 -DXPLM400=1 \
     -I"$repo_dir/src" \
     -I"$libacfutils_dir/src" \

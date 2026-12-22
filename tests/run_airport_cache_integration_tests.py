@@ -14,10 +14,7 @@ platform_name = "mac" if mac else "linux"
 archive = library / "qmake" / ("mac64" if mac else "lin64") / "libacfutils.a"
 iconv = library / "libiconv" / f"libiconv-{platform_name}-64/lib/libiconv.a"
 assert archive.is_file() and iconv.is_file(), "Set BPB_TEST_LIBACFUTILS to the pinned built library"
-source = (repo / "src/xplane.c").read_text()
-start = source.index("static bool_t\ninit_airport_database(void)")
-end = source.index("static bool_t\nbp_priv_enable(void)", start)
-assert "if (!init_airport_database())\n        goto errout;" in source[end:]
+source = (repo / "tests/airport_cache_stage_a_init.inc").read_text()
 
 
 def write(path, content):
@@ -32,7 +29,7 @@ def snapshot(root):
 
 with tempfile.TemporaryDirectory(prefix="bpb-airport-cache-integration-") as temp:
     temp = Path(temp).resolve()
-    (temp / "airport_cache_init.inc").write_text(source[start:end])
+    (temp / "airport_cache_init.inc").write_text(source)
     binary = temp / "cache-test"
     subprocess.run([os.environ.get("CC", "cc"), "-std=gnu11", "-D_GNU_SOURCE", f"-DAPL={int(mac)}",
         "-DIBM=0", f"-DLIN={int(not mac)}", "-D_LACF_WITHOUT_XPLM",

@@ -45,6 +45,14 @@ static double vect3_abs(vect3_t v) { return std::sqrt(v.x*v.x + v.y*v.y + v.z*v.
 static bool bp_started, planner_open, pref_active, reload_rqst;
 static bool interface_mode_change_rqst, legacy_magic_squares_reposition_rqst;
 static bool inited = true;
+static bool cache_shell_enabled = true, cache_ready_value = true;
+static bool force_reload_rqst;
+static bool pending_slave_valid;
+static uint64_t cache_retry_after;
+static bool retirement_complete = true;
+static unsigned retire_requests;
+static void cache_retire_active() { ++retire_requests; }
+static bool cache_finish_retirement() { return retirement_complete; }
 static int requested_interface_mode, interface_mode;
 static int configuration;
 static int *bp_conf = &configuration;
@@ -102,11 +110,21 @@ static void conf_set_d(int *, const char *, double value)
 { saved_factor = value; writes++; }
 static bool bp_conf_save() { saves++; return true; }
 static void bp_nosewheel_status_invalidate(int) { invalidations++; }
-static void bp_priv_disable() { assert(inited); inited = false; disables++; }
+static void bp_priv_disable() {
+    assert(cache_shell_enabled);
+    inited = cache_ready_value = cache_shell_enabled = false;
+    force_reload_rqst = false;
+    retirement_complete = true;
+    retire_requests = 0;
+    cache_retry_after = 0;
+    pending_slave_valid = false;
+    disables++;
+}
 static bool bp_priv_enable() {
     assert(!inited && !reload_rqst);
     enables++;
     inited = enable_success;
+    cache_shell_enabled = cache_ready_value = enable_success;
     if (!enable_success) {
         interface_mode_change_rqst = legacy_magic_squares_reposition_rqst =
             reload_rqst = true;
@@ -152,6 +170,12 @@ static void reset()
     hides = repositions = 0;
     sdk_disables = spoken = 0;
     enable_success = sdk_enabled = inited = true;
+    cache_shell_enabled = cache_ready_value = true;
+    force_reload_rqst = false;
+    retirement_complete = true;
+    retire_requests = 0;
+    cache_retry_after = 0;
+    pending_slave_valid = false;
     window.save_disabled = false;
     window.pushback_speed_selection = 0;
     aircraft = "B738.acf";
@@ -316,6 +340,19 @@ int main(int argc, char **argv)
         bp_do_reload(0, 0, 0, NULL);
         assert(invalidations == 1 && disables == 1 && enables == 1);
     }
+    reset();
+    inited = cache_ready_value = false;
+    retirement_complete = false;
+    pending_slave_valid = true;
+    cache_retry_after = 12;
+    force_reload_rqst = true;
+    bp_sched_reload();
+    assert(reload_rqst && retire_requests == 1 && !pending_slave_valid &&
+        !cache_retry_after);
+    assert(bp_do_reload(0, 0, 0, NULL) == -1 && reload_rqst && !disables);
+    retirement_complete = true;
+    assert(!bp_do_reload(0, 0, 0, NULL) && !reload_rqst &&
+        disables == 1 && enables == 1 && force_reload_rqst);
     reset();
     enable_success = false;
     bp_sched_reload();

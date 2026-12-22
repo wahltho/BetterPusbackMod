@@ -10,7 +10,13 @@ cc -std=c99 -Wall -Wextra -Werror -I"$repo_dir/src" \
 cc -std=c99 -Wall -Wextra -Werror \
     -I"$repo_dir/../libacfutils/src" -c \
     "$test_dir/intl_test_stub.c" -o "$test_root/intl_test_stub.o"
-c++ -std=c++11 -O1 -Wall -Wextra -Werror -I"$repo_dir/src" -I"$repo_dir/src/imgui" \
+host_flags=""
+if [ "$(uname)" = Darwin ]; then
+    # Vendored ImGui uses memcpy for POD-like storage; match the macOS
+    # plugin's warning policy and tolerate the newer Clang SDK diagnostic.
+    host_flags="-Wno-nontrivial-memcall -Wno-uninitialized-const-pointer"
+fi
+c++ -std=c++11 -O1 -Wall -Wextra -Werror $host_flags -I"$repo_dir/src" -I"$repo_dir/src/imgui" \
     "$test_dir/ground_ops_text_fit_test.cpp" "$test_root/state.o" \
     "$test_root/intl_test_stub.o" \
     "$repo_dir/src/imgui/imgui.cpp" "$repo_dir/src/imgui/imgui_draw.cpp" \

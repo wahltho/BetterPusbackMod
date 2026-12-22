@@ -105,16 +105,19 @@ Linux)
 	( cd src && rm -f CMakeCache.txt && cmake $CMAKE_OPTS_COMMON . \
 	    && make clean && make -j${NCPUS} )
 	strip {win_x64,lin_x64}/BetterPushback.xpl
+	test -f win_x64/bpb-airport-cache.exe
+	test -x lin_x64/bpb-airport-cache
 	mkdir -p BetterPushback
 	cp -r {win_x64,lin_x64} BetterPushback/
 	;;
 Darwin)
 	( cd src && rm -f CMakeCache.txt && cmake $CMAKE_OPTS_COMMON . \
 	    && make clean && make -j${NCPUS} )
+	test -x mac_x64/bpb-airport-cache
+	strip -x mac_x64/BetterPushback.xpl
 	if [ -n "$notarize" ]; then
 		make -f notarize/notarize.make notarize
 	fi
-	strip -x mac_x64/BetterPushback.xpl
 	mkdir -p BetterPushback
 	cp -r mac_x64 BetterPushback/
 	;;
