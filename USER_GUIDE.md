@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.12`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.13`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -327,12 +327,13 @@ profile can have two independent route slots.
 If no unique published start is recognized, plan the route normally for the
 current operation. The panel and log explain why persistent saving is disabled.
 
-BetterPushback prepares its airport and ramp catalog in a separate background
-process. The helper checks the effective scenery order, active `apt.dat`
-and relevant navigation inputs, and reuses an unchanged compact cache.
-X-Plane can continue loading while the cache is checked or rebuilt. Until
-the catalog is validated, the plugin menu displays its preparation status
-and pushback commands are unavailable (they are not queued).
+BetterPushback prepares its airport and ramp catalog within the plugin during
+initialization on Windows, Linux and macOS. It checks the effective scenery
+order, active `apt.dat` and selected navigation inputs using file metadata.
+An unchanged compact cache is reused without reading APT or CIFP contents
+again. Changed inputs are parsed and verified before the replacement cache
+is published. No separate cache executable is required. Pushback commands
+remain unavailable until the catalog is ready.
 
 Saved push-route slots are stored separately and are not removed by a cache
 rebuild. The new cache is under `Output/caches/BetterPushbackAirports.v2.cache`;
@@ -344,6 +345,8 @@ preparation while the plugin is idle. Both actions are unavailable during
 active pushback or route planning. The read-only dataref
 `bp/airport_cache_ready` is 1 only when the catalog and operational plugin
 are ready for use.
+On Windows, if CIFP contents are replaced while preserving both file size
+and modification time, use **Rebuild airport cache**.
 
 ## 6. Emergency Tow
 

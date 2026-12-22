@@ -44,7 +44,7 @@ struct InputPlan {
 
 std::vector<Source> discover_apt(const Root &root, Progress progress, void *user);
 void discover_cifp(InputPlan &plan, const Airports &airports,
-    Progress progress, void *user);
+    Progress progress, void *user, bool publishing = false);
 void check_apt_plan(const std::string &requested_root, const InputPlan &expected,
     Progress progress, void *user);
 void revalidate(const std::string &requested_root, const InputPlan &expected,

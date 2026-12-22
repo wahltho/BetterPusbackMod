@@ -206,7 +206,7 @@ static std::string cifp_ident(const std::string &name)
 }
 
 void discover_cifp(InputPlan &plan, const Airports &airports,
-    Progress progress, void *user)
+    Progress progress, void *user, bool publishing)
 {
     struct Directory {
         Role role;
@@ -234,9 +234,11 @@ void discover_cifp(InputPlan &plan, const Airports &airports,
         bool first = true;
         enumerate(dir.path, [&](const std::string &filename) {
             std::string ident = cifp_ident(filename);
-            if (ident.empty() || !airports.count(ident)) return;
+            if (ident.empty() || !airports.count(ident) || plan.cifp.count(ident)) return;
             Source s;
-            if (!source(join(dir.path, filename), dir.role, s))
+            s.path = join(dir.path, filename);
+            s.role = dir.role;
+            if (!probe_cifp_file(s.path, s.meta))
                 fail("RETRY: CIFP candidate disappeared during discovery");
             path_bytes += s.path.size();
             if (++count > source_limit || path_bytes > cache_limit)
@@ -249,20 +251,18 @@ void discover_cifp(InputPlan &plan, const Airports &airports,
             }
         });
     }
-    // In-place edits need not update a directory timestamp. Recheck every
-    // relevant candidate (including shadowed candidates) after BOTH scans,
-    // and repeat the complete selected AIRAC/provider guard. The directory
-    // bracket detects competing additions/removals/absence transitions.
+    // A warm start uses one selected-source metadata pass. Bracket the
+    // inventory against provider additions/removals and recheck all selected
+    // inputs only when publishing a newly generated snapshot.
     try {
-        for (const auto &entry : plan.cifp) {
-            for (const auto &candidate : entry.second) {
+        if (publishing) {
+            for (const auto &entry : plan.cifp) {
+                const auto &selected = entry.second.front();
                 Metadata current;
-                if (!probe_file(candidate.path, current) || !(current == candidate.meta))
+                if (!probe_cifp_file(selected.path, current) || !(current == selected.meta))
                     fail("RETRY: CIFP candidate changed during combined enumeration");
             }
         }
-        if (!(discover_guard(plan.root) == plan.guard))
-            fail("RETRY: AIRAC guard changed during combined enumeration");
         for (const auto &dir : dirs) {
             Metadata current;
             bool present = probe_directory(dir.path, current);
@@ -307,16 +307,17 @@ void revalidate(const std::string &requested_root, const InputPlan &expected,
     check_apt(requested_root, expected, actual, progress, user);
     if (progress) progress("APT plan validated; discover relevant CIFP sources", user);
     try {
-        discover_cifp(actual, airports, progress, user);
+        discover_cifp(actual, airports, progress, user, true);
     } catch (const std::runtime_error &e) {
         std::string why = e.what();
         if (why.compare(0, 7, "RETRY: ") == 0) throw;
         fail("RETRY: CIFP source revalidation failed: " + why);
     }
-    // CIFP enumeration takes time. Recheck APT AND canonical installation
-    // identity afterward, before comparing facts for the sealed ident set.
+    // Keep the small APT/guard boundary checks around the longer CIFP scan.
+    // This is on the publication path only.
     check_apt_plan(requested_root, expected, progress, user);
-    if (!(actual == expected)) fail("RETRY: CIFP/AIRAC source plan changed during transaction");
+    if (!(discover_guard(actual.root) == expected.guard) || !(actual == expected))
+        fail("RETRY: CIFP/AIRAC source plan changed during transaction");
 }
 
 } // namespace cache_detail

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dry-test real provider + worker + IPC + catalog on a temporary XP fixture."""
+"""Dry-test the in-plugin provider and catalog on a temporary XP fixture."""
 import os
 import argparse
 from pathlib import Path
@@ -27,24 +27,19 @@ def put(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(data)
 
-with tempfile.TemporaryDirectory(prefix="bpb-full-cache-worker-") as tmp:
+with tempfile.TemporaryDirectory(prefix="bpb-full-cache-inprocess-") as tmp:
     directory = Path(tmp)
-    helper = directory / "bpb-airport-cache"
     driver = directory / "driver"
     flags = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
              "-Wall", "-Wextra", "-Werror", "-pthread",
-             '-DBP_AIRPORT_CACHE_BUILD_ID="dry-integration"',
              f"-I{src}"]
     common = [str(cat / f"{name}.cpp") for name in
-              ("protocol", "query_wire", "transport_posix")]
+              ("cache_store", "source_io", "input_plan", "apt_parser", "cifp_facts")]
     dl = [] if mac else ["-ldl"]
-    subprocess.run([*flags, *common, *[str(cat / f"{name}.cpp") for name in
-        ("worker_main", "cache_store", "source_io", "input_plan", "apt_parser", "cifp_facts")],
-        *dl, "-o", str(helper)], check=True)
     subprocess.run([*flags, *common, f"-DAPL={int(mac)}", "-DIBM=0",
         f"-DLIN={int(not mac)}", "-D_LACF_WITHOUT_XPLM", f"-I{lib / 'src'}",
         str(src / "airport_cache_service.cpp"), str(src / "airport_catalog.cpp"),
-        str(repo / "tests/airport_catalog_worker_integration_test.cpp"),
+        str(repo / "tests/airport_catalog_inprocess_test.cpp"),
         str(archive), str(iconv), "-lcurl" if mac else "-l:libcurl.so.4",
         "-lz", "-lm", *dl, "-o", str(driver)], check=True)
     root = directory / "XP root"
@@ -72,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-full-cache-worker-") as tmp:
     revised = run("normal", "built", "Revised")
     assert revised != initial and run("normal", "HIT", "Revised") == revised
     run("force", "built", "Revised")
-    print("Real worker IPC, cold/warm reuse, changed source, force and preserved Stage A cache passed")
+    print("In-plugin cold/warm reuse, changed source, force and preserved Stage A cache passed")
     if args.real_root:
         real_root = args.real_root.resolve(strict=True)
         isolated = directory / "isolated real simulator"

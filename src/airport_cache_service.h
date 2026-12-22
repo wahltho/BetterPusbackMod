@@ -14,6 +14,8 @@ typedef enum {
     BP_CACHE_STOPPED
 } bp_airport_cache_state_t;
 
+// Synchronously prepares and adopts the airport catalog. The binary path
+// argument is retained for the existing plugin lifecycle shell, but unused.
 bp_airport_cache_service_t *bp_airport_cache_start(const char *root,
     const char *plugin_binary, int force);
 // READY transfers ownership exactly once via result. Subsequent polls
@@ -21,12 +23,11 @@ bp_airport_cache_service_t *bp_airport_cache_start(const char *root,
 bp_airport_cache_state_t bp_airport_cache_poll(bp_airport_cache_service_t *,
     bp_airport_catalog_t **result);
 const char *bp_airport_cache_message(const bp_airport_cache_service_t *);
-// Nonblocking epoch retirement: no result can be transferred after cancel.
+// No result can be transferred after cancellation.
 void bp_airport_cache_cancel(bp_airport_cache_service_t *);
-// Poll cancellation/reaping; 1 means process/IPC teardown will not wait
-// in destroy. Destroy before starting the replacement epoch.
+// Preparation is synchronous; retirement is always immediate.
 int bp_airport_cache_retired(bp_airport_cache_service_t *);
-// Cancels without leaving code executing in the plugin after destruction.
+// Releases any untransferred catalog.
 void bp_airport_cache_destroy(bp_airport_cache_service_t *);
 
 #ifdef __cplusplus

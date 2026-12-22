@@ -51,14 +51,13 @@ python3 "$test_dir/run_feature_integration_tests.py"
 printf 'Running Stage B airport catalog tests\n'
 python3 "$test_dir/run_airport_catalog_parser_tests.py"
 python3 "$test_dir/run_airport_catalog_cache_tests.py"
-python3 "$test_dir/run_airport_cache_transport_tests.py"
 python3 "$test_dir/run_airport_cache_shell_tests.py"
 python3 "$test_dir/run_airport_cache_activation_tests.py"
 if [ -n "${BPB_TEST_LIBACFUTILS:-}" ]; then
     python3 "$test_dir/run_airport_cache_integration_tests.py"
-    python3 "$test_dir/run_airport_catalog_worker_integration_tests.py"
+    python3 "$test_dir/run_airport_catalog_inprocess_tests.py"
 else
-    printf 'Pinned-library differential and real-worker integration: set BPB_TEST_LIBACFUTILS to enable.\n'
+    printf 'Pinned-library differential and in-plugin integration: set BPB_TEST_LIBACFUTILS to enable.\n'
 fi
 
 printf 'Running runtime telemetry disabled test\n'

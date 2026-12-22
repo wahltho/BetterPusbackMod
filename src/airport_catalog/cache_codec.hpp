@@ -156,7 +156,7 @@ inline bool runway_ident(const std::string &s) {
 inline void write_source(Writer &w, const Source &s)
 {
     w.record([&] {
-        w.u8(s.role); w.str(s.meta.id, 128); w.u64(s.meta.size);
+        w.u8(s.role); w.str(s.meta.id, 1024); w.u64(s.meta.size);
         w.u64(s.meta.mtime); w.u64(s.meta.mtime_sub);
         w.u64(s.meta.ctime); w.u64(s.meta.ctime_sub);
     });
@@ -165,7 +165,7 @@ inline void write_source(Writer &w, const Source &s)
 inline Source read_source(Reader &r)
 {
     Reader rec = r.record();
-    Source s; s.role = static_cast<Role>(rec.u8()); s.meta.id = rec.str(128);
+    Source s; s.role = static_cast<Role>(rec.u8()); s.meta.id = rec.str(1024);
     s.meta.size = rec.u64(); s.meta.mtime = rec.u64(); s.meta.mtime_sub = rec.u64();
     s.meta.ctime = rec.u64(); s.meta.ctime_sub = rec.u64(); rec.end();
     require(s.meta.mtime_sub < 1000000000 && s.meta.ctime_sub < 1000000000,

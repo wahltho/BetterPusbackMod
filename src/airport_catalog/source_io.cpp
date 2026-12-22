@@ -13,7 +13,6 @@
 #endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <winioctl.h>
 #include <fcntl.h>
 #include <io.h>
 #else
@@ -245,79 +244,6 @@ static Metadata metadata(HANDLE h, bool dir)
         basic.LastWriteTime.QuadPart, basic.ChangeTime.QuadPart);
 }
 
-// GetFileInformationByName is optional on the older Windows versions BPB
-// supports. Declare its documented ABI locally for older MinGW SDK headers.
-struct NameStat {
-    LARGE_INTEGER file_id, creation_time, access_time, write_time, change_time;
-    LARGE_INTEGER allocation_size, end_of_file;
-    DWORD attributes, reparse_tag, links, effective_access;
-};
-struct NameStatBasic {
-    LARGE_INTEGER file_id, creation_time, access_time, write_time, change_time;
-    LARGE_INTEGER allocation_size, end_of_file;
-    DWORD attributes, reparse_tag, links, device_type, device_characteristics, reserved;
-    LARGE_INTEGER volume_serial;
-    FILE_ID_128 file_id128;
-};
-static_assert(sizeof(NameStat) == 72 && sizeof(NameStatBasic) == 104,
-    "unexpected GetFileInformationByName ABI");
-
-static bool inspect_by_name(const std::string &p, Metadata &out)
-{
-    using Query = BOOL (WINAPI *)(PCWSTR, int, PVOID, ULONG);
-    static const Query query = [] {
-        FARPROC address = GetProcAddress(GetModuleHandleW(L"kernel32.dll"),
-            "GetFileInformationByName");
-        Query result = nullptr;
-        static_assert(sizeof(result) == sizeof(address), "unexpected Win32 function pointer ABI");
-        std::memcpy(&result, &address, sizeof(result));
-        return result;
-    }();
-    if (!query) return false;
-
-    const std::wstring path = wide_path(p);
-    NameStatBasic basic{};
-    NameStat access{};
-    constexpr int stat_by_name = 0, stat_basic_by_name = 3;
-    constexpr DWORD special = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
-        FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_OFFLINE;
-    if (!query(path.c_str(), stat_basic_by_name, &basic, sizeof(basic)) ||
-        (basic.attributes & special) || basic.reparse_tag || !basic.links ||
-        (basic.device_type != FILE_DEVICE_DISK && basic.device_type != FILE_DEVICE_DISK_FILE_SYSTEM) ||
-        basic.end_of_file.QuadPart < 0 || !basic.change_time.QuadPart)
-        return false;
-    // The basic class carries the full volume/file identity; the stat class
-    // supplies effective access. Do not combine inconsistent snapshots.
-    if (!query(path.c_str(), stat_by_name, &access, sizeof(access)) ||
-        access.file_id.QuadPart != basic.file_id.QuadPart ||
-        access.creation_time.QuadPart != basic.creation_time.QuadPart ||
-        access.write_time.QuadPart != basic.write_time.QuadPart ||
-        access.change_time.QuadPart != basic.change_time.QuadPart ||
-        access.end_of_file.QuadPart != basic.end_of_file.QuadPart ||
-        access.attributes != basic.attributes || access.reparse_tag != basic.reparse_tag ||
-        access.links != basic.links ||
-        (access.effective_access & FILE_GENERIC_READ) != FILE_GENERIC_READ)
-        return false;
-    FILE_ID_128 empty{};
-    if (!std::memcmp(&basic.file_id128, &empty, sizeof(empty))) return false;
-    // The access query only supplies a 64-bit ID. If this filesystem uses
-    // wider IDs, keep the full identity and access check on a single handle.
-    uint64_t low = 0, high = 0;
-    std::memcpy(&low, basic.file_id128.Identifier, sizeof(low));
-    std::memcpy(&high, basic.file_id128.Identifier + sizeof(low), sizeof(high));
-    if (high || !low || low != static_cast<uint64_t>(basic.file_id.QuadPart))
-        return false;
-    out = win_metadata(basic.volume_serial.QuadPart, basic.file_id128,
-        basic.end_of_file.QuadPart, basic.write_time.QuadPart, basic.change_time.QuadPart);
-    return true;
-}
-
-#ifdef BPB_TEST_SOURCE_IO
-bool test_win_name_probe(const std::string &p, Metadata &out)
-{
-    return inspect_by_name(p, out);
-}
-#endif
 
 static bool absent(const std::string &p, DWORD error)
 {
@@ -336,9 +262,6 @@ static bool absent(const std::string &p, DWORD error)
 
 static bool inspect(const std::string &p, bool dir, Metadata &m)
 {
-    // Missing files, links, unsupported filesystems and denied/uncertain
-    // access still use the existing handle-based path and absence checks.
-    if (!dir && inspect_by_name(p, m)) return true;
     Native h(open_native(p, dir));
     if (h.h == INVALID_HANDLE_VALUE) return !absent(p, GetLastError());
     m = metadata(h.h, dir);
@@ -548,6 +471,27 @@ bool probe_directory(const std::string &p, Metadata &out)
 bool probe_file(const std::string &p, Metadata &out)
 {
     return inspect(p, false, out);
+}
+
+bool probe_cifp_file(const std::string &p, Metadata &out)
+{
+#ifdef _WIN32
+    // CIFP selection is by provider and filename. Like the Zibo cache,
+    // use size and write time without opening every regular source on HIT.
+    WIN32_FILE_ATTRIBUTE_DATA attrs{};
+    constexpr DWORD special = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
+        FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_OFFLINE;
+    if (GetFileAttributesExW(wide_path(p).c_str(), GetFileExInfoStandard, &attrs) &&
+        !(attrs.dwFileAttributes & special)) {
+        out = Metadata();
+        out.id = "cifp:" + p.substr(p.find_last_of('/') + 1);
+        out.size = (uint64_t(attrs.nFileSizeHigh) << 32) | attrs.nFileSizeLow;
+        out.mtime = (uint64_t(attrs.ftLastWriteTime.dwHighDateTime) << 32) |
+            attrs.ftLastWriteTime.dwLowDateTime;
+        if (out.mtime) return true;
+    }
+#endif
+    return probe_file(p, out);
 }
 
 SourceFile::~SourceFile() { if (file_) fclose(file_); }

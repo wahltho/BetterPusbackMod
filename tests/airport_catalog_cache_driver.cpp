@@ -8,11 +8,6 @@
 namespace bpapt {
 bool test_real_parse_apt(FILE *, Airports &, std::string &);
 bool test_real_parse_cifp(FILE *, CifpFacts &, std::string &);
-#if defined(_WIN32) && defined(BPB_TEST_SOURCE_IO)
-namespace cache_detail {
-bool test_win_name_probe(const std::string &, Metadata &);
-}
-#endif
 }
 
 namespace {
@@ -30,14 +25,13 @@ void progress(const char *message, void *)
 {
     std::string s(message);
     std::cout << "PROGRESS " << s << std::endl;
-    if (mode == "p1" && s == "P1: revalidate source plan") pause("P1");
     if (s == "P2: revalidate source plan") {
         in_p2 = true;
         if (mode == "p2") pause("P2");
     }
     if (s == "APT plan validated; discover relevant CIFP sources" &&
-        ((mode == "mid-p1" && !in_p2) || (mode == "mid-p2" && in_p2)))
-        pause(in_p2 ? "MID-P2" : "MID-P1");
+        mode == "mid-p2" && in_p2)
+        pause("MID-P2");
     if (in_p2 && mode == "p2-custom-enum" && s == "CIFP: inspecting custom candidates")
         pause("CUSTOM-CIFP");
     if (in_p2 && mode == "p2-default-enum" && s == "CIFP: inspecting default candidates")
@@ -104,7 +98,7 @@ int main(int argc, char **argv)
         path_tests();
         return 0;
     }
-#if defined(_WIN32) && defined(BPB_TEST_SOURCE_IO)
+#if defined(_WIN32)
     if (argc == 2 && (std::string(argv[1]) == "metadata-probe" ||
         std::string(argv[1]) == "metadata-probe-denied")) {
         using namespace bpapt::cache_detail;
@@ -112,17 +106,20 @@ int main(int argc, char **argv)
         assert(std::getline(std::cin, path));
         try {
             Metadata fast, probed;
-            const bool available = test_win_name_probe(path, fast);
             if (std::string(argv[1]) == "metadata-probe-denied") {
-                if (available) return 4;
-                return probe_file(path, probed) ? 4 : 3;
+                SourceFile denied(path);
+                return 4;
             }
-            if (!probe_file(path, probed)) return 3;
-            if (available) assert(fast == probed);
+            if (!probe_cifp_file(path, fast) || !probe_file(path, probed)) return 3;
+            bool logical = fast.id.compare(0, 5, "cifp:") == 0;
+            if (logical)
+                assert(fast.size == probed.size && fast.mtime == probed.mtime);
+            else
+                assert(fast == probed);
             SourceFile opened(path);
             assert(probed == opened.metadata());
             opened.finish(false);
-            std::cout << (available ? "BY_NAME" : "HANDLE_FALLBACK") << std::endl;
+            std::cout << (logical ? "METADATA" : "HANDLE_FALLBACK") << std::endl;
             return 0;
         } catch (const std::runtime_error &e) {
             std::cout << "ERROR " << e.what() << std::endl;

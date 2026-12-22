@@ -107,3 +107,23 @@ case-insensitive filesystems. RLIMIT_FSIZE simulates a write failure, not
 actual ENOSPC. Actual kernel ENOSPC, close/fsync fault injection, Windows
 runtime path/junction/SMB/share behavior, abrupt death during rename, and
 real-scenery time/size/parity are still separate verification gates.
+
+# In-plugin cache revision (v1.17-wahltho.13)
+
+The former worker/IPC design described below is historical. The provider
+now runs synchronously inside BetterPushback on all three platforms, using
+the Zibo port's selected-source metadata and snapshot/reuse architecture
+(independent BPB implementation). A warm start inventories both CIFP
+directories but checks only the first selected file per airport, retains
+the prior cache without source-content reads, and performs no P1/P2 scan.
+A miss seals actual content reads and rechecks the selected source plan
+before atomic replacement. Directory membership remains bracketed.
+Windows regular CIFP sources use wide pathname size/write-time metadata,
+matching the Zibo cache's invalidation contract. A manual content replacement
+that also preserves both size and last-write time is not detected by this
+fast path; forcing a rebuild handles that exceptional case.
+special files and actual content reads retain full handle checks. macOS
+and Linux use their existing native metadata checks. Changes during an
+already validated warm snapshot are picked up on the next initialization.
+The existing APT/CIFP parser, catalog ownership, stand lookup, saved route
+format, parking-brake behavior and driving controller are unchanged.

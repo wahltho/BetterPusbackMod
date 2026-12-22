@@ -28,7 +28,11 @@ std::unique_ptr<SourceFile> open_sealed(const Source &s)
 {
     try {
         std::unique_ptr<SourceFile> file(new SourceFile(s.path));
-        if (!(file->metadata() == s.meta)) fail("metadata differs from sealed plan");
+        const auto &actual = file->metadata();
+        const bool matches = s.meta.id.compare(0, 5, "cifp:") == 0 ?
+            (s.meta.size == actual.size && s.meta.mtime == actual.mtime &&
+                s.meta.mtime_sub == actual.mtime_sub) : s.meta == actual;
+        if (!matches) fail("metadata differs from sealed plan");
         return file;
     } catch (const std::runtime_error &e) {
         fail(std::string("RETRY: source changed or became unavailable before parsing: ") + e.what());
@@ -98,6 +102,7 @@ public:
         : root_(std::move(root)), progress_(progress), user_(user),
           files_(std::move(files)), data_(std::move(data)), hit_(hit) {}
     const QueryImage &image() const override { return data_.image; }
+    QueryImage take_image() override { return std::move(data_.image); }
     uint64_t key() const override { return data_.key; }
     uint64_t persistent_digest() const override { return data_.checksum; }
     const std::string &identity() const override { return data_.plan.root.identity; }
@@ -108,11 +113,12 @@ public:
         attempted_ = true;
         try {
             if (!authorize) fail("missing publication authorization callback");
-            report(progress_, user_, "P2: revalidate source plan");
-            revalidate(root_, data_.plan, data_.airports, progress_, user_);
+            if (!hit_) {
+                report(progress_, user_, "P2: revalidate source plan");
+                revalidate(root_, data_.plan, data_.airports, progress_, user_);
+            }
             files_->publish(hit_, [&] { return authorize(user); });
-            // Hold the writer lock until the worker has sent DONE and the
-            // transaction is destroyed; no next writer may race that receipt.
+            // Hold the writer lock until the in-process transaction retires.
             return true;
         } catch (const std::exception &e) {
             error = e.what();
@@ -157,7 +163,6 @@ std::unique_ptr<CacheTransaction> prepare_cache(const std::string &root,
             " pre-IFR airports=" + std::to_string(current.airports.size()) +
             " elapsed=" + elapsed(start));
         discover_cifp(current.plan, current.airports, progress, user);
-        check_apt_plan(root, current.plan, progress, user);
         bool hit = apt_hit && current.plan.guard.cycle && old.plan == current.plan;
         if (hit) {
             current.image = std::move(old.image);
@@ -196,8 +201,6 @@ std::unique_ptr<CacheTransaction> prepare_cache(const std::string &root,
                     std::to_string(actual.size()) + " bytes, " + elapsed(encode_start));
             }
         }
-        report(progress, user, "P1: revalidate source plan");
-        revalidate(root, current.plan, current.airports, progress, user);
         report(progress, user, "PREPARED: airports=" +
             std::to_string(current.image.airports.size()) + " ramps=" +
             std::to_string(current.image.ramps.size()) + " elapsed=" + elapsed(start));

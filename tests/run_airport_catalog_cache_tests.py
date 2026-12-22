@@ -16,7 +16,7 @@ SRC = REPO / "src/airport_catalog"
 
 
 def build(directory, cxx):
-    flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-DBPB_TEST_SOURCE_IO"]
+    flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror"]
     flags += shlex.split(os.environ.get("CACHE_TEST_CXXFLAGS", ""))
     objects = []
     for name in ("apt_parser", "cifp_facts"):
@@ -143,7 +143,11 @@ def run_tests(exe, base):
     first = expect(out, "MISS", (2, 2), 2)
     assert "AIRPORT KAAA:Custom;" in out and "PUBLISHED" in out
     committed = snapshot()
-    assert expect(invoke(), "HIT", (0, 0), 2) == first and snapshot() == committed
+    warm = invoke()
+    assert expect(warm, "HIT", (0, 0), 2) == first and snapshot() == committed
+    assert warm.count("CIFP: inspecting default candidates") == 1
+    assert "P2: revalidate" not in warm
+    assert out.count("P2: revalidate") == 1
     p, out = paused("done")
     expect(out, "HIT", (0, 0), 2)
     assert "BUSY:" in invoke(result=2)
@@ -201,6 +205,10 @@ def run_tests(exe, base):
 
     put(override, "NO APPROACH\n")
     expect(invoke(), "MISS", (0, 1), 1)
+    shadowed = snapshot()
+    put(cifp / "KAAA.dat", "APPCH:\nshadowed by custom\n")
+    expect(invoke(), "HIT", (0, 0), 1)
+    assert snapshot() == shadowed
     override.unlink()
     expect(invoke(), "MISS", (0, 1), 2)
     put(cifp / "KCCC.dat", "APPCH:\n")
@@ -248,53 +256,50 @@ def run_tests(exe, base):
     put(custom, apt(("KAAA", "P0 changed")))
     assert "changed" in resume(p, 2)
     assert snapshot() == committed
-    p, _ = paused("p1")
+    p, _ = paused("p2", force=True)
     put(cifp / "KBBB.dat", "APPCH:\nnew metadata\n")
-    assert "RETRY:" in resume(p, 2)
+    assert "RETRY:" in resume(p, 3)
     assert snapshot() == committed and not list(own.glob("catalog.tmp.*"))
-    p, _ = paused("mid-p1")
-    put(custom, apt(("KAAA", "Mid P1 change")))
-    assert "RETRY: APT source plan changed" in resume(p, 2)
-    assert snapshot() == committed
-    p, _ = paused("grant")
+    p, _ = paused("grant", force=True)
     put(cifp / "KAAA.dat", "APPCH:\nbefore grant\n")
     assert "RETRY:" in resume(p, 3)
     assert snapshot() == committed
-    p, _ = paused("p2")
+    p, _ = paused("p2", force=True)
     put(custom, apt(("KAAA", "After grant")))
     assert "RETRY:" in resume(p, 3)
     assert snapshot() == committed
-    p, _ = paused("mid-p2")
+    p, _ = paused("mid-p2", force=True)
     put(custom, apt(("KAAA", "Mid P2 change")))
     assert "RETRY: APT source plan changed" in resume(p, 3)
     assert snapshot() == committed
     if os.name != "nt":
         other_root = base / "other-installation"
         other_root.mkdir()
-        p, _ = paused("mid-p2", at=alias)
+        p, _ = paused("mid-p2", force=True, at=alias)
         alias.unlink()
         alias.symlink_to(other_root, target_is_directory=True)
         assert "RETRY: simulator root identity changed" in resume(p, 3)
         alias.unlink()
         alias.symlink_to(root, target_is_directory=True)
         assert snapshot() == committed
-    p, _ = paused("before-commit")
+    p, _ = paused("before-commit", force=True)
     assert "authorization lost" in resume(p, 3, "cancel")
     assert snapshot() == committed
-    p, _ = paused("grant")
+    p, _ = paused("grant", force=True)
     p.kill()
     p.communicate(timeout=30)
     assert snapshot() == committed and list(own.glob("catalog.tmp.*"))
-    p, _ = paused("before-commit")
+    p, _ = paused("before-commit", force=True)
     p.kill()
     p.communicate(timeout=30)
     assert snapshot() == committed and list(own.glob("catalog.tmp.*"))
     expect(invoke(), "MISS", (3, 2), 3)
     assert not list(own.glob("catalog.tmp.*"))
     committed = snapshot()
-    p, _ = paused("p2")
+    p, _ = paused("grant")
     put(cifp / "KCCC.dat", "APPCH:\nmutation on HIT\n")
-    assert "changed" in resume(p, 3)
+    # A HIT accepts the checked snapshot; a following start detects the edit.
+    assert "PUBLISHED" in resume(p, 0)
     assert snapshot() == committed
     expect(invoke(), "MISS", (0, 1), 3)
 
@@ -305,10 +310,11 @@ def run_tests(exe, base):
         put(variant, "NO APPROACH\n")
         first_candidate = next(name for name in os.listdir(cifp)
                                if name.lower() == "kaaa.dat")
-        expect(invoke(), "MISS", (0, int(first_candidate == "kaaa.dat")),
+        outcome = "MISS" if first_candidate == "kaaa.dat" else "HIT"
+        expect(invoke(), outcome, (0, int(first_candidate == "kaaa.dat")),
                2 if first_candidate == "kaaa.dat" else 3)
         variant.unlink()
-        expect(invoke(), "MISS", (0, int(first_candidate == "kaaa.dat")), 3)
+        expect(invoke(), outcome, (0, int(first_candidate == "kaaa.dat")), 3)
         put(cifp / "KCCC.DAT", "NO APPROACH\n")
     put(cifp / "KDDD.DAT", "APPCH:\n")
     expect(invoke(), "HIT", (0, 0), 3)
@@ -482,41 +488,40 @@ def run_tests(exe, base):
     expect(out, "MISS", (3, 5), 2)
     expect(invoke(), "HIT", (0, 0), 2)
 
-    # P2 spans BOTH directory scans and the AIRAC guard. Mutations after
-    # the first relevant read must fail even when the effective query would
-    # be identical and the already enumerated directory's mtime is stable.
+    # A newly generated snapshot rechecks its selected sources before
+    # publishing; the directory bracket detects membership races.
     put(override, "NO APPROACH\n")
     expect(invoke(), "MISS", (0, 1), 2)
     committed = snapshot()
-    p, _ = paused("p2-custom-enum")
+    p, _ = paused("p2-custom-enum", force=True)
     put(override, "NO APPROACH\nchanged during custom scan\n")
     assert "RETRY: CIFP candidate changed during combined enumeration" in resume(p, 3)
     assert snapshot() == committed
     expect(invoke(), "MISS", (0, 1), 2)
     committed = snapshot()
-    p, _ = paused("p2-default-enum")
+    p, _ = paused("p2-default-enum", force=True)
     put(override, "NO APPROACH\nchanged during default scan\n")
     assert "RETRY: CIFP candidate changed during combined enumeration" in resume(p, 3)
     assert snapshot() == committed
     expect(invoke(), "MISS", (0, 1), 2)
     committed = snapshot()
-    p, _ = paused("p2-custom-enum")
+    p, _ = paused("p2-custom-enum", force=True)
     unrelated_default = cifp / "IRRELEVANT_NEW.dat"
     put(unrelated_default, "unrelated\n")
     assert "RETRY: CIFP directory changed during combined enumeration" in resume(p, 3)
     assert snapshot() == committed
     unrelated_default.unlink()
     expect(invoke(), "HIT", (0, 0), 2)
-    p, _ = paused("p2-default-enum")
+    p, _ = paused("p2-default-enum", force=True)
     put(guard, "I\n1200 Version - data cycle 2702, build 3\n")
-    assert "RETRY: AIRAC guard changed during combined enumeration" in resume(p, 3)
+    assert "RETRY: CIFP/AIRAC source plan changed" in resume(p, 3)
     assert snapshot() == committed
     expect(invoke(), "MISS", (0, 5), 2)
     override.unlink()
     override.parent.rmdir()
     expect(invoke(), "MISS", (0, 1), 2)
     committed = snapshot()
-    p, _ = paused("p2-default-enum")
+    p, _ = paused("p2-default-enum", force=True)
     override.parent.mkdir()
     assert "RETRY: CIFP directory changed during combined enumeration" in resume(p, 3)
     assert snapshot() == committed
@@ -593,8 +598,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cxx", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--compile-only", action="store_true")
-    parser.add_argument("--require-windows-fast-probe", action="store_true",
-                        help="require the by-name metadata path on the native Windows test volume")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bpb-cache-test-") as temp:
         directory = Path(temp)
@@ -608,9 +611,7 @@ if __name__ == "__main__":
                 put(probe, "sample contents\n")
                 out = subprocess.check_output([str(binary), "metadata-probe"],
                     input=probe.as_posix() + "\n", text=True, encoding="utf-8", timeout=30).strip()
-                assert out in ("BY_NAME", "HANDLE_FALLBACK"), out
-                if args.require_windows_fast_probe:
-                    assert out == "BY_NAME", out
+                assert out == "METADATA", out
                 print("Windows metadata/handle parity:", out)
                 # Deny read access only on a temporary fixture; always remove
                 # the deny ACE before TemporaryDirectory cleanup.
@@ -627,6 +628,4 @@ if __name__ == "__main__":
                     subprocess.run(["icacls", str(probe), "/remove:d", f"*{sid}"],
                                    check=True, stdout=subprocess.DEVNULL)
                 print("Windows denied-read fixture rejected")
-            elif args.require_windows_fast_probe:
-                raise SystemExit("Native Windows required for fast-probe acceptance")
             run_tests(binary, directory)

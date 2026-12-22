@@ -3,7 +3,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <thread>
 
 namespace {
 struct Result {
@@ -32,23 +31,22 @@ int main(int argc, char **argv)
     assert(argc == 4 || argc == 5);
     const bool sample = argc == 5;
     using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
     auto *service = bp_airport_cache_start(argv[1], argv[2], !std::strcmp(argv[3], "force"));
     assert(service);
     bp_airport_catalog_t *catalog = nullptr;
-    const auto deadline = Clock::now() + std::chrono::seconds(sample ? 300 : 30);
-    bp_airport_cache_state_t state = BP_CACHE_PENDING;
-    long long maximum_us = 0;
-    while (state == BP_CACHE_PENDING && Clock::now() < deadline) {
-        const auto start = Clock::now();
-        state = bp_airport_cache_poll(service, &catalog);
-        auto us = std::chrono::duration_cast<std::chrono::microseconds>(
-            Clock::now() - start).count();
-        if (us > maximum_us) maximum_us = us;
-        if (state == BP_CACHE_PENDING)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    auto state = bp_airport_cache_poll(service, &catalog);
+    assert(state != BP_CACHE_PENDING && bp_airport_cache_retired(service));
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        Clock::now() - start).count();
+    std::printf("state %d: %s; initialization %lld ms\n", state,
+        bp_airport_cache_message(service), static_cast<long long>(ms));
+    if (state == BP_CACHE_READY) {
+        bp_airport_catalog_t *duplicate = catalog;
+        assert(bp_airport_cache_poll(service, &duplicate) == BP_CACHE_STOPPED);
+        assert(!duplicate);
+        bp_airport_cache_cancel(service);
     }
-    std::printf("state %d: %s; max poll %lld us\n", state,
-        bp_airport_cache_message(service), maximum_us);
     bp_airport_cache_destroy(service);
     if (state != BP_CACHE_READY || !catalog)
         return 1;

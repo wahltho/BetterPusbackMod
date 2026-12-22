@@ -105,21 +105,23 @@ Linux)
 	( cd src && rm -f CMakeCache.txt && cmake $CMAKE_OPTS_COMMON . \
 	    && make clean && make -j${NCPUS} )
 	strip {win_x64,lin_x64}/BetterPushback.xpl
-	test -f win_x64/bpb-airport-cache.exe
-	test -x lin_x64/bpb-airport-cache
-	mkdir -p BetterPushback
-	cp -r {win_x64,lin_x64} BetterPushback/
+	mkdir -p BetterPushback/{win_x64,lin_x64}
+	rm -f win_x64/bpb-airport-cache.exe lin_x64/bpb-airport-cache \
+	    BetterPushback/win_x64/bpb-airport-cache.exe \
+	    BetterPushback/lin_x64/bpb-airport-cache
+	cp win_x64/BetterPushback.xpl BetterPushback/win_x64/
+	cp lin_x64/BetterPushback.xpl BetterPushback/lin_x64/
 	;;
 Darwin)
 	( cd src && rm -f CMakeCache.txt && cmake $CMAKE_OPTS_COMMON . \
 	    && make clean && make -j${NCPUS} )
-	test -x mac_x64/bpb-airport-cache
 	strip -x mac_x64/BetterPushback.xpl
 	if [ -n "$notarize" ]; then
 		make -f notarize/notarize.make notarize
 	fi
-	mkdir -p BetterPushback
-	cp -r mac_x64 BetterPushback/
+	mkdir -p BetterPushback/mac_x64
+	rm -f mac_x64/bpb-airport-cache BetterPushback/mac_x64/bpb-airport-cache
+	cp mac_x64/BetterPushback.xpl BetterPushback/mac_x64/
 	;;
 *)
 	echo "Unsupported platform" >&2

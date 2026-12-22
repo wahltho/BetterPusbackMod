@@ -47,6 +47,7 @@ Root resolve_root(const std::string &path);
 bool directory_exists(const std::string &path);
 bool probe_directory(const std::string &path, Metadata &out);
 bool probe_file(const std::string &path, Metadata &out);
+bool probe_cifp_file(const std::string &path, Metadata &out);
 void enumerate(const std::string &path,
     const std::function<void(const std::string &)> &visit);
 
