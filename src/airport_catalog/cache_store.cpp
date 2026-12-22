@@ -58,7 +58,7 @@ void parse_cifp_plan(Stored &current, const Stored *old, Progress progress, void
     // Sharing a physical file across identifiers is rare but safe: these
     // facts depend only on the source's bytes, not on the airport/runway set.
     std::multimap<std::string, const std::pair<const std::string, std::vector<Source>> *> prior;
-    if (old && current.plan.guard.cycle && old->plan.guard == current.plan.guard) {
+    if (old && current.plan.guard.cycle && old->plan.guard.matches_cache(current.plan.guard)) {
         for (const auto &e : old->plan.cifp)
             prior.emplace(e.second.front().meta.id, &e);
     }
@@ -68,7 +68,7 @@ void parse_cifp_plan(Stored &current, const Stored *old, Progress progress, void
         auto range = prior.equal_range(selected.meta.id);
         for (auto it = range.first; it != range.second; ++it) {
             const auto &entry = *it->second;
-            if (entry.second.front() == selected) {
+            if (entry.second.front().matches_cache(selected)) {
                 current.facts.emplace(e.first, old->facts.at(entry.first));
                 found = true; ++reused; break;
             }
@@ -155,7 +155,7 @@ std::unique_ptr<CacheTransaction> prepare_cache(const std::string &root,
                 }
             }
         }
-        bool apt_hit = usable && old.plan.apt == current.plan.apt;
+        bool apt_hit = usable && old.plan.matches_cached_apt(current.plan);
         if (apt_hit) current.airports = std::move(old.airports);
         else parse_apt_plan(current.plan, current.airports, progress, user);
         report(progress, user, "APT sources=" + std::to_string(current.plan.apt.size()) +
@@ -163,7 +163,7 @@ std::unique_ptr<CacheTransaction> prepare_cache(const std::string &root,
             " pre-IFR airports=" + std::to_string(current.airports.size()) +
             " elapsed=" + elapsed(start));
         discover_cifp(current.plan, current.airports, progress, user);
-        bool hit = apt_hit && current.plan.guard.cycle && old.plan == current.plan;
+        bool hit = apt_hit && current.plan.guard.cycle && old.plan.matches_cache(current.plan);
         if (hit) {
             current.image = std::move(old.image);
             current.facts = std::move(old.facts);

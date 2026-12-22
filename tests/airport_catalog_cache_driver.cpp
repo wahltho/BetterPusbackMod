@@ -1,5 +1,6 @@
 /* CDDL-1.0; standalone cache transaction driver (no SDK or transport). */
 #include "../src/airport_catalog/cache_store.hpp"
+#include "../src/airport_catalog/input_plan.hpp"
 #include "../src/airport_catalog/source_io.hpp"
 #include <cassert>
 #include <iostream>
@@ -75,6 +76,56 @@ void path_tests()
 #endif
     std::cout << "Windows scenery path classification passed" << std::endl;
 }
+
+void content_identity_tests()
+{
+    using namespace bpapt::cache_detail;
+    Source apt, nav, cifp;
+    apt.role = custom_apt;
+    apt.meta.id = "win:apt";
+    apt.meta.size = 1024;
+    apt.meta.mtime = 123456;
+    apt.meta.ctime = 234567;
+    nav = apt; nav.role = custom_nav; nav.meta.id = "win:nav";
+    cifp = apt; cifp.role = custom_cifp; cifp.meta.id = "cifp:KAAA.dat";
+    InputPlan saved;
+    saved.root.identity = "win:root";
+    saved.apt.push_back(apt);
+    saved.guard.cycle = 2612;
+    saved.guard.files.push_back(nav);
+    saved.cifp["KAAA"].push_back(cifp);
+
+    auto current = saved;
+    ++current.apt.front().meta.ctime;
+    ++current.guard.files.front().meta.ctime;
+    ++current.cifp.at("KAAA").front().meta.ctime;
+    assert(!(current == saved));
+    assert(current.matches_cached_apt(saved));
+    assert(current.matches_cache(saved));
+    assert(current.guard.matches_cache(saved.guard));
+    auto changed = current;
+    ++changed.apt.front().meta.mtime;
+    assert(!changed.matches_cached_apt(saved));
+    changed = current;
+    ++changed.guard.files.front().meta.size;
+    assert(!changed.matches_cache(saved));
+    changed = current;
+    changed.guard.cycle++;
+    assert(!changed.matches_cache(saved));
+    changed = current;
+    changed.cifp.at("KAAA").front().role = default_cifp;
+    assert(!changed.matches_cache(saved));
+    changed = current;
+    changed.cifp.at("KAAA").front().meta.id = "cifp:Kaaa.dat";
+    assert(!changed.matches_cache(saved));
+    changed = current;
+    changed.apt.front().meta.id = "win:replacement";
+    assert(!changed.matches_cached_apt(saved));
+    changed = current;
+    changed.root.identity = "win:other-root";
+    assert(!changed.matches_cache(saved));
+    std::cout << "Cache reuse vs sealed metadata identity passed" << std::endl;
+}
 }
 
 namespace bpapt {
@@ -96,6 +147,16 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && std::string(argv[1]) == "path-tests") {
         path_tests();
+        content_identity_tests();
+        return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "change-token") {
+        using namespace bpapt::cache_detail;
+        std::string path;
+        assert(std::getline(std::cin, path));
+        Metadata probed;
+        assert(probe_file(path, probed));
+        std::cout << probed.ctime << ' ' << probed.ctime_sub << std::endl;
         return 0;
     }
 #if defined(_WIN32)

@@ -122,8 +122,17 @@ Windows regular CIFP sources use wide pathname size/write-time metadata,
 matching the Zibo cache's invalidation contract. A manual content replacement
 that also preserves both size and last-write time is not detected by this
 fast path; forcing a rebuild handles that exceptional case.
-special files and actual content reads retain full handle checks. macOS
+Special files and actual content reads retain full handle checks. macOS
 and Linux use their existing native metadata checks. Changes during an
 already validated warm snapshot are picked up on the next initialization.
 The existing APT/CIFP parser, catalog ownership, stand lookup, saved route
 format, parking-brake behavior and driving controller are unchanged.
+
+## Metadata-only changes (v1.17-wahltho.14)
+
+The Windows simulator test showed that an SMB read can update NTFS
+ChangeTime without changing file size or last write time. Cache reuse
+therefore compares source identity, provider/order, size and write time,
+including the APT and AIRAC inputs, on all platforms. Actual read sealing,
+candidate verification and publication revalidation retain strict metadata
+comparison. The existing cache format and snapshot checksum are unchanged.

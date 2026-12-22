@@ -23,12 +23,15 @@ struct Source {
     // determine equality. Never use a path read from the cache to open input.
     std::string path;
     bool operator==(const Source &o) const;
+    // Reuse only; operator== seals metadata during a live transaction.
+    bool matches_cache(const Source &o) const;
 };
 
 struct Guard {
     uint32_t cycle = 0; // zero = unknown; never permits reuse of CIFP facts
     std::vector<Source> files;
     bool operator==(const Guard &o) const;
+    bool matches_cache(const Guard &o) const;
 };
 
 typedef std::map<std::string, std::vector<Source>> Candidates;
@@ -40,6 +43,8 @@ struct InputPlan {
     // First candidate is selected; order within each directory is native.
     Candidates cifp;
     bool operator==(const InputPlan &o) const;
+    bool matches_cached_apt(const InputPlan &o) const;
+    bool matches_cache(const InputPlan &o) const;
 };
 
 std::vector<Source> discover_apt(const Root &root, Progress progress, void *user);

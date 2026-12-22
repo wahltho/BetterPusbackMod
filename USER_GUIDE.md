@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.13`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.14`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -331,7 +331,9 @@ BetterPushback prepares its airport and ramp catalog within the plugin during
 initialization on Windows, Linux and macOS. It checks the effective scenery
 order, active `apt.dat` and selected navigation inputs using file metadata.
 An unchanged compact cache is reused without reading APT or CIFP contents
-again. Changed inputs are parsed and verified before the replacement cache
+again. Cache reuse compares selected sources, file identities, sizes and
+modification times, not metadata-only change timestamps. Changed inputs are
+parsed and verified before the replacement cache
 is published. No separate cache executable is required. Pushback commands
 remain unavailable until the catalog is ready.
 
@@ -345,8 +347,8 @@ preparation while the plugin is idle. Both actions are unavailable during
 active pushback or route planning. The read-only dataref
 `bp/airport_cache_ready` is 1 only when the catalog and operational plugin
 are ready for use.
-On Windows, if CIFP contents are replaced while preserving both file size
-and modification time, use **Rebuild airport cache**.
+If source contents are edited while preserving the source file identity
+and its size and modification time, use **Rebuild airport cache**.
 
 ## 6. Emergency Tow
 

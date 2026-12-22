@@ -14,15 +14,56 @@ bool Source::operator==(const Source &o) const
     return role == o.role && meta == o.meta;
 }
 
+bool Source::matches_cache(const Source &o) const
+{
+    // Like Zibo's source cache, use the write timestamp and size for
+    // reuse. Windows can update ChangeTime after a read-only SMB access.
+    // Keep the physical/logical identity and the selected provider.
+    return role == o.role && meta.id == o.meta.id && meta.size == o.meta.size &&
+        meta.mtime == o.meta.mtime && meta.mtime_sub == o.meta.mtime_sub;
+}
+
+static bool cached_sources_match(const std::vector<Source> &a,
+    const std::vector<Source> &b)
+{
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+        [](const Source &x, const Source &y) { return x.matches_cache(y); });
+}
+
 bool Guard::operator==(const Guard &o) const
 {
     return cycle == o.cycle && files == o.files;
+}
+
+bool Guard::matches_cache(const Guard &o) const
+{
+    return cycle == o.cycle && cached_sources_match(files, o.files);
 }
 
 bool InputPlan::operator==(const InputPlan &o) const
 {
     return root.identity == o.root.identity && apt == o.apt &&
         guard == o.guard && cifp == o.cifp;
+}
+
+bool InputPlan::matches_cached_apt(const InputPlan &o) const
+{
+    return root.identity == o.root.identity && cached_sources_match(apt, o.apt);
+}
+
+bool InputPlan::matches_cache(const InputPlan &o) const
+{
+    if (!matches_cached_apt(o) || !guard.matches_cache(o.guard) ||
+        cifp.size() != o.cifp.size())
+        return false;
+    auto other = o.cifp.begin();
+    for (const auto &entry : cifp) {
+        if (entry.first != other->first ||
+            !cached_sources_match(entry.second, other->second))
+            return false;
+        ++other;
+    }
+    return true;
 }
 
 static bool source(const std::string &p, Role role, Source &out)

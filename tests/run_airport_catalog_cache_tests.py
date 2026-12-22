@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import struct
 import subprocess
 import tempfile
@@ -148,6 +149,42 @@ def run_tests(exe, base):
     assert warm.count("CIFP: inspecting default candidates") == 1
     assert "P2: revalidate" not in warm
     assert out.count("P2: revalidate") == 1
+    # Model the Windows SMB ChangeTime-only event using actual file metadata.
+    # The checked cache must not be rewritten or parse any source again.
+    changed_metadata = [custom, guard, cifp / "KAAA.dat", cifp / "KBBB.dat"]
+    old_modes = {p: stat.S_IMODE(p.stat().st_mode) for p in changed_metadata}
+    old_content = {p: (p.stat().st_size, p.stat().st_mtime_ns) for p in changed_metadata}
+    def change_token(path):
+        return subprocess.check_output([str(exe), "change-token"],
+            input=path.as_posix() + "\n", text=True, encoding="utf-8", timeout=30)
+    old_tokens = {p: change_token(p) for p in changed_metadata}
+    try:
+        for path, mode in old_modes.items():
+            path.chmod(mode & ~stat.S_IWUSR)
+        assert all(change_token(p) != old_tokens[p] for p in changed_metadata)
+        assert all((p.stat().st_size, p.stat().st_mtime_ns) == old_content[p]
+                   for p in changed_metadata)
+        assert expect(invoke(), "HIT", (0, 0), 2) == first
+        assert snapshot() == committed
+    finally:
+        for path, mode in old_modes.items():
+            path.chmod(mode)
+    assert expect(invoke(), "HIT", (0, 0), 2) == first
+    assert snapshot() == committed
+    if os.name != "nt":
+        # A cache reuse comparison must not weaken the MISS transaction's
+        # strict source validation immediately before publication.
+        p, _ = paused("p2", force=True)
+        mode = stat.S_IMODE(custom.stat().st_mode)
+        try:
+            custom.chmod(mode & ~stat.S_IWUSR)
+            assert "RETRY: APT source plan changed" in resume(p, 3)
+            assert snapshot() == committed
+        finally:
+            custom.chmod(mode)
+        assert expect(invoke(), "HIT", (0, 0), 2) == first
+        assert snapshot() == committed
+    print("ChangeTime-only reuse and strict MISS validation passed")
     p, out = paused("done")
     expect(out, "HIT", (0, 0), 2)
     assert "BUSY:" in invoke(result=2)
@@ -203,6 +240,8 @@ def run_tests(exe, base):
     assert snapshot() == before_missing
     put(ini, custom_line + marker)
 
+    # Guard and unaffected CIFP ChangeTime differ from the committed snapshot;
+    # changing the selected provider must parse only that one new source.
     put(override, "NO APPROACH\n")
     expect(invoke(), "MISS", (0, 1), 1)
     shadowed = snapshot()
