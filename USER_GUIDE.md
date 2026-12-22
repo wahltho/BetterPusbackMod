@@ -266,8 +266,13 @@ CSV segment so its metadata stays correct across automatic/manual switches.
 Towbar models participate in the ordinary automatic tug selection alongside
 grab and winch models. All matching models use the same randomized selection;
 towbar models also need to satisfy the aircraft and tractor articulation limits.
-In Preferences, **Tug model** defaults to **Automatic**. Select an installed
-model such as `TEVY-Towbar.tug` to request that exact model for normal pushback.
+In Preferences, under **Settings related to the current aircraft**, **Tug model**
+defaults to **Automatic** for each aircraft. Select an installed model such as
+`TEVY-Towbar.tug` to request that exact model for normal pushback with that
+aircraft. The setting is remembered by ACF filename, like the other aircraft
+preferences. After upgrading from the former global tug preference, select
+the desired model separately for each aircraft; the old global choice is not
+inherited.
 If the chosen model is missing or incompatible, BPB reports a failure rather
 than silently switching models. Select Automatic again to restore normal
 selection. The selected model's `lift_type` determines the coupling and movement

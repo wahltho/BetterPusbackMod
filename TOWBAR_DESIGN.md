@@ -26,10 +26,11 @@ aircraft tow-fitting collision check is implied.
 
 - `LIFT_TOWBAR` models participate in the normal randomized selection using
   the same model, aircraft and airport filters as grab and winch tugs, plus
-  the towbar pitch and articulation limits. The generic Tug model preference
-  can request any installed model by name without bypassing the compatibility
-  checks; Automatic is the default. Towbar models are excluded from emergency
-  and shared-cockpit selection, which always use Automatic.
+  the towbar pitch and articulation limits. The aircraft-specific Tug model
+  preference can request any installed model by name without bypassing the
+  compatibility checks; Automatic is the default for each ACF filename.
+  The former global selection is not inherited. Towbar models are excluded
+  from emergency and shared-cockpit selection, which always use Automatic.
 - `bp_bar_state_t` owns the two joints. The tractor pose follows the two
   pin closures; the existing flight-loop owns motion and the drawing path
   only follows the resulting pose. The aircraft nose gear remains grounded.
