@@ -16,6 +16,8 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from manual_towbar_source import without_manual_towbar
+from p5_product_projection import CONTRIBUTOR_NOTICE
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "d88e575e2389f1c071cc455a21ba4704b4309d13"
@@ -54,7 +56,7 @@ def source(name, old=False):
     if old:
         return run(["git", "show", f"{BASELINE}:src/{name}"], cwd=ROOT,
                    capture_output=True, text=True).stdout
-    return (ROOT / "src" / name).read_text()
+    return without_manual_towbar(name, (ROOT / "src" / name).read_text())
 
 
 def body(src, name):
@@ -224,6 +226,8 @@ def main():
         strip = lambda s: "\n".join(line for line in s.splitlines()
                                     if line.strip() and not line.lstrip().startswith("#include"))
         before, after = source(h, True), source(h, False)
+        if after.endswith(CONTRIBUTOR_NOTICE):
+            after = after[:-len(CONTRIBUTOR_NOTICE)]
         if h == "xplane.c":
             before = before.replace('" libacfutils-%s - for X-Plane 11/12",\n'
                                     '           libacfutils_version);', '" - for X-Plane 11/12");')

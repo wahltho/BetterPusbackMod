@@ -285,6 +285,12 @@ The normal parking-brake handoff is unchanged. Emergency Tow and shared
 cockpit use the standard tug selection. In the event of a movement fault,
 stop the operation using the existing Stop or Abort controls.
 
+During manual towbar movement, both the nose-wheel and towbar joints are
+regulated together in either direction. A rapid steering reversal can be
+moderated to keep the articulation within its geometry limits. The existing
+hard movement limits, automatic pushback and parking-brake behavior are
+unchanged.
+
 This is an experimental model and controller, not an aircraft-specific
 towing certification. The generic tow point is estimated from the nose gear;
 native simulator coupling, terrain clearance, visual behavior and movement

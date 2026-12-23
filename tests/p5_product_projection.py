@@ -1,6 +1,7 @@
 """Revert only the enumerated P5 include/diagnostic deltas for frozen tests."""
 import json
 from pathlib import Path
+from manual_towbar_source import without_manual_towbar
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "d88e575e2389f1c071cc455a21ba4704b4309d13"
@@ -10,6 +11,9 @@ CONTRIBUTOR_NOTICE = "\n/* P5 include/diagnostic adaptation by wahltho (2026). *
 
 
 def reverse_p5(relative_path, source):
+    # Historical P5 and pre-P5 comparisons must exclude the subsequent,
+    # separately tested manual towbar patch before undoing P5's changes.
+    source = without_manual_towbar(relative_path, source)
     path = Path(relative_path)
     if path.is_absolute():
         path = path.relative_to(ROOT)
