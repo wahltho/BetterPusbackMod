@@ -77,9 +77,12 @@ def product_sources(repo, compiled, target):
                 raise RuntimeError(f"Source differs from qualified build (not notice-only): {relative}")
             sources[relative] = {"compiled": sha(original), "provided": sha(path)}
         copy(path, target / relative)
-    # Do not silently omit a compiled source from the source supplement.
+    # Ignore only legacy in-source CMake output; current builds use .bpb-build.
+    # Do not silently omit a real source from the source supplement.
     compiled_files = {p.relative_to(compiled).as_posix() for p in (compiled / "src").rglob("*")
-                      if p.is_file() and p.suffix.lower() in (".c", ".cpp", ".h", ".hpp", ".inc", ".cmake")}
+                      if p.is_file() and p.suffix.lower() in (".c", ".cpp", ".h", ".hpp", ".inc", ".cmake")
+                      and not p.relative_to(compiled).as_posix().startswith("src/CMakeFiles/")
+                      and p.relative_to(compiled).as_posix() != "src/cmake_install.cmake"}
     if not compiled_files <= sources.keys():
         raise RuntimeError(f"Missing compiled source files: {compiled_files - sources.keys()}")
     json_file(target.parent / "compiled-source.json", sources)
