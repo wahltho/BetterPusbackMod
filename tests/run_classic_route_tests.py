@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from route_projection_source import without_route_projection
 from route_feasibility_source import without_route_feasibility
+from p5_product_projection import reverse_p5
 
 
 def block(source, start):
@@ -64,14 +65,15 @@ assert "bp_fast_ground_handling" not in call_tug
 
 # Only conversion/transaction changes; matching and saving stay unchanged.
 driving = (repo / "src/driving.c").read_text()
-pre_projection = without_route_projection(without_route_feasibility("driving.c", driving))
+historical = reverse_p5("driving.c", driving)
+pre_projection = without_route_projection(without_route_feasibility("driving.c", historical))
 original = subprocess.check_output(
     ["git", "show", "v1.13:src/driving.c"], cwd=repo, text=True)
 for name in ("route_load", "route_save"):
     assert function(pre_projection, name) == function(original, name), name
 upstream = subprocess.check_output(
     ["git", "show", "v1.14:src/driving.c"], cwd=repo, text=True)
-assert block(driving, driving.index("static int\nroute_table_compar")) == block(
+assert block(historical, historical.index("static int\nroute_table_compar")) == block(
     upstream, upstream.index("static int\nroute_table_compar"))
 
 extracted = "\n\n".join((

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from p5_product_projection import reverse_p5
 from towbar_source import without_towbar
 from route_feasibility_source import without_route_feasibility
 import run_pushback_speed_tests as fixture
@@ -17,7 +18,7 @@ base = "b51c77b445f4f52916c8b19dd1962bdab42fa406"
 for path in ("src/bp.c", "src/tug.c", "src/tug.h", "src/cfg.cpp", "src/cfg.h"):
     original = subprocess.check_output(["git", "show", f"{base}:{path}"],
                                        cwd=repo, text=True)
-    assert without_towbar(without_route_feasibility(path, (repo / path).read_text())) == original, path
+    assert without_towbar(without_route_feasibility(path, reverse_p5(path, (repo / path).read_text()))) == original, path
 
 for path in ("src/cfg.cpp", "src/cfg.h", "src/tug.c", "data/po/strings.pot"):
     text = (repo / path).read_text()
@@ -50,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
                     "-lm", "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
     fixture.prepare(tmp, None, False)
-    lib = repo.parent / "libacfutils"
+    deps = fixture.deps
     controller = (repo / "src/bp.c").read_text()
     driving = (repo / "src/driving.c").read_text()
     (tmp / "towbar_speed_integration.inc").write_text(
@@ -65,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     exe = tmp / "towbar_speed_integration"
     subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", *platform_flags,
         "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",
-        f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
+        f"-I{deps / 'sdk/4.1.1/CHeaders/XPLM'}",
         str(repo / "tests/towbar_speed_integration_test.c"),
         "-lm", "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
@@ -81,15 +82,16 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     exe = tmp / "selection"
     subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", *platform_flags,
         "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",
-        f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
-        str(repo / "tests/towbar_selection_test.c"), str(lib / "src/avl.c"),
+        f"-I{deps / 'sdk/4.1.1/CHeaders/XPLM'}",
+        str(repo / "tests/towbar_selection_test.c"), str(repo / "src/support/avl.c"),
         "-lm", "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
     exe = tmp / "routes"
     subprocess.run([*common, "-DDEBUG", "-D_GNU_SOURCE", *platform_flags,
         "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1",
-        f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
-        str(repo / "tests/towbar_route_test.c"), str(lib / "src/list.c"),
+        f"-I{deps / 'sdk/4.1.1/CHeaders/XPLM'}",
+        str(repo / "tests/towbar_route_test.c"), str(repo / "src/support/list.c"),
+        str(repo / "src/support/geom.c"), str(repo / "src/support/math_support.c"),
         "-lm", "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 print("Standard tug sources frozen; towbar asset and motion tests passed")

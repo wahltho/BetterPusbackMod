@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import sys
+from functools import partial
 from pathlib import Path
 from trace_source import without_trace
 from legacy_route_source import with_legacy_pose_limits
@@ -13,9 +14,13 @@ from upstream_reload_source import with_ground_check_reload_fix
 from route_projection_source import without_route_projection
 from route_feasibility_source import without_route_feasibility
 from towbar_source import without_towbar
+from p5_product_projection import reverse_p5
 
 repo = Path(__file__).resolve().parents[1]
-lib = repo.parent / "libacfutils"
+deps = Path(os.environ.get("BPB_DEPS_ROOT", Path.home() / "dev/BPB/deps"))
+support = repo / "src/support"
+platform_flags = [f"-DAPL={int(sys.platform == 'darwin')}", "-DIBM=0",
+                  f"-DLIN={int(sys.platform != 'darwin')}"]
 controller_ref = "72a329537104c93b432859cc1600136f653aa187"
 driving_ref = "c202b4377869a1fe370ab1ac9760709f911621ce"
 reviewed_ref = "6f6e14ebe22d870282fe81e837f642b8abf4b03f"
@@ -54,9 +59,12 @@ def steering_reference_driving(src):
     return src.replace(old, "fabs(rel_hdg(next->start_hdg, next->end_hdg)),")
 
 
-def source(file, ref=None, traced=False):
+def source(file, ref=None, traced=False, historical=False):
     if ref is None:
-        text = without_towbar(without_route_feasibility(file, (repo / "src" / file).read_text()))
+        text = (repo / "src" / file).read_text()
+        if historical:
+            text = reverse_p5(file, text)
+        text = without_towbar(without_route_feasibility(file, text))
         return text if traced else without_trace(text)
     return subprocess.check_output(["git", "show", f"{ref}:src/{file}"],
                                    cwd=repo, text=True)
@@ -91,7 +99,9 @@ def constants(src, names):
 
 
 def protection():
-    now = source("bp.c")
+    historical_source = partial(source, historical=True)
+
+    now = historical_source("bp.c")
     base = with_ground_check_reload_fix(source("bp.c", controller_ref))
     # Explicit movement owners may change. All other original core functions
     # stay protected, including the entire STOPPED-to-release sequence.
@@ -107,7 +117,7 @@ def protection():
         if name not in changed:
             assert function(now, name) == function(base, name), name
     for path in ("fast_brake_handoff.h", "bp_cam.c"):
-        assert source(path) == source(path, controller_ref), path
+        assert historical_source(path) == source(path, controller_ref), path
     corrected = steering_reference_bp(base)
     for name in ("nearing_end", "tug_speed"):
         assert function(now, name) == function(corrected, name), name
@@ -115,10 +125,10 @@ def protection():
     # and both heading-integration owners. Do not move the frozen baseline.
     assert now == with_ground_check_reload_fix(
         steering_reference_bp(source("bp.c", reviewed_ref)))
-    assert without_route_projection(source("driving.c")) == with_legacy_pose_limits(
+    assert without_route_projection(historical_source("driving.c")) == with_legacy_pose_limits(
         steering_reference_driving(source("driving.c", reviewed_ref)))
     old_helper = source("pushback_motion_force.h", reviewed_ref)
-    assert source("pushback_motion_force.h") == old_helper.replace(
+    assert historical_source("pushback_motion_force.h") == old_helper.replace(
         "/* Preserve the original signed comparison, including its reverse asymmetry. */",
         "/* Compare magnitudes so reverse motion receives the same steering damping. */").replace(
         "return (limited < speed_ref ? steer * (limited / speed_ref) : steer);",
@@ -131,15 +141,15 @@ def protection():
         assert protected(now) == protected(base), name
     save = "SettingsWindow::SaveConfig"
     old_save = function(source("cfg.cpp", controller_ref), save)
-    new_save = function(source("cfg.cpp"), save)
+    new_save = function(historical_source("cfg.cpp"), save)
     assert new_save == old_save.replace('"pushback_speed_factor"', '"pushback_time_factor"')
-    assert source("cfg.cpp").count('conf_set_d(bp_conf, "pushback_time_factor"') == 1
+    assert historical_source("cfg.cpp").count('conf_set_d(bp_conf, "pushback_time_factor"') == 1
     for name in ("BRAKE_PEDAL_THRESH", "STATE_TRANS_DELAY"):
         assert constants(now, name) == constants(base, name)
     for name in ("bp_run_push", "motion_factor"):
         assert not re.search(r"bp_(?:fast_ground_handling|interface_mode)", function(now, name))
     vehicle = r"typedef struct \{\s+double wheelbase;.*?\} vehicle_t;"
-    assert re.search(vehicle, source("driving.h"), re.S).group() == re.search(
+    assert re.search(vehicle, historical_source("driving.h"), re.S).group() == re.search(
         vehicle, source("driving.h", driving_ref), re.S).group()
 
 
@@ -156,7 +166,11 @@ def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
         bp = steering_reference_bp(bp)
         drv = steering_reference_driving(drv)
     for header in ("driving.h", "pushback_speed.h", "telemetry.h"):
-        (temp / header).write_text(source(header, ref))
+        text = source(header, ref)
+        # Frozen headers retain their declarations, using the shipped adapters.
+        for old, new in (("avl", "avl"), ("list", "list"), ("geom", "geom"), ("types", "base")):
+            text = text.replace(f"#include <acfutils/{old}.h>", f'#include "support/{new}.h"')
+        (temp / header).write_text(text)
     (temp / "telemetry.c").write_text(source("telemetry.c", ref))
     names = """veh_pos2fixed_pos drive_on_line next_seg_speed straight_run_speed
         turn_run_speed turn_run drive_segs ang_vel_speed_limit""".split()
@@ -179,11 +193,6 @@ def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
             break
         current.update(extra)
     (temp / "speed_driving.inc").write_text(definitions(drv, sorted(current)) + "\n" + historical)
-    parts = []
-    for file, funcs in (("geom", "is_on_arc vect2_abs vect2_dist vect2_set_abs vect2_add vect2_sub vect2_scmul vect2_dotprod vect2_norm vect2_rot vect2_neg hdg2dir dir2hdg"),
-                        ("math", "quadratic_solve fx_lin"), ("helpers", "rel_hdg_impl")):
-        parts.append(definitions((lib / "src" / (file + ".c")).read_text(), funcs.split()))
-    (temp / "speed_geometry.inc").write_text("#define ROUND_ERROR 1e-10\n" + "\n".join(parts))
     fixture = [bh[bh.index("typedef struct"):bh.index("} bp_state_t;") + len("} bp_state_t;")],
                bh[bh.index("typedef struct {", bh.index("} bp_long_state_t;")):bh.index("} push_manual_t;") + len("} push_manual_t;")],
                th[th.index("typedef enum"):th.index("} tug_t;") + len("} tug_t;")],
@@ -196,9 +205,7 @@ def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
         MAX_SPEED_MED_FRICTION MAX_SPEED_POOR_FRICTION SPEED_COMPLETE_THRESH
         MIN_STEP_TIME PB_CRADLE_DELAY PB_START_DELAY MAX_DRIVING_AWAY_DELAY
         NEARING_END_THRESHOLD TOW_COMPLETE_TUG_STEER_THRESH TOW_COMPLETE_ACF_STEER_THRESH""")
-        + "\n" + constants(tug, "TUG_MAX_ACCEL TUG_STEER_RATE TUG_FAST_STEER_RATE")
-        + "\n" + constants((lib / "src/acfutils/perf.h").read_text(),
-                           r"EARTH_GRAVITY MASS2GFORCE\(m\)"))
+        + "\n" + constants(tug, "TUG_MAX_ACCEL TUG_STEER_RATE TUG_FAST_STEER_RATE"))
     roots = """bp_run bp_start bp_stop bp_delete_all_segs bp_run_push
         turn_nosewheel push_at_speed tug_speed tug_pos_update tug_rear2acf_nw reorient_aircraft
         bp_gather draw_tugs pb_step_pushing pb_step_stopping bp_request_pause
@@ -242,7 +249,7 @@ def run():
             if observed:
                 trace_object = temp / "trace.o"
                 subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-pthread",
-                    f"-I{repo / 'src'}", f"-I{lib / 'src'}", "-c",
+                    *platform_flags, f"-I{repo / 'src'}", "-c",
                     str(repo / "src/trace.cpp"), "-o", str(trace_object)], check=True)
                 extra_sources += [str(trace_object), "-pthread", "-lc++" if sys.platform == "darwin" else "-lstdc++"]
             if not ref:
@@ -254,13 +261,15 @@ def run():
                     '#include "motion_envelope_test.c"\n')
                 extra_sources.append(str(route_test))
             subprocess.run([os.environ.get("CC", "cc"), "-std=c99", "-Wall", "-Wextra",
-                "-Werror", "-DDEBUG", "-D_GNU_SOURCE", "-DAPL=0", "-DIBM=0", "-DLIN=1",
+                "-Werror", "-DDEBUG", "-D_GNU_SOURCE", *platform_flags,
                 "-DXPLM200=1", "-DXPLM300=1", "-DXPLM400=1", "-DBP_ENABLE_RUNTIME_TELEMETRY=1",
                 f"-DFROZEN={int(bool(ref))}", f"-I{temp}", f"-I{repo / 'src'}",
                 f"-DSTEERING_FIXED={int(fixed)}",
                 f"-DBP_TEST_TRACE_HOOKS={int(observed)}",
-                f"-I{lib / 'src'}", f"-I{lib / 'SDK/CHeaders/XPLM'}",
-                str(repo / "tests/pushback_speed_test.c"), str(lib / "src/list.c"),
+                f"-I{deps / 'sdk/4.1.1/CHeaders/XPLM'}",
+                str(repo / "tests/pushback_speed_test.c"), str(support / "list.c"),
+                str(support / "geom.c"), str(support / "math_support.c"),
+                str(support / "strings.c"),
                 str(temp / "telemetry.c"), f"-I{repo / 'tests'}", *extra_sources,
                 "-lm", "-o", str(binary)], check=True)
             prefix = temp / "defined-prefix.trace"

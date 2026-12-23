@@ -8,7 +8,7 @@
 #include <climits>
 #include <thread>
 #if defined(__MINGW32__) && !defined(_GLIBCXX_HAS_GTHREADS)
-#include "../../libacfutils/mingw-std-threads/mingw.thread.h"
+#include <mingw.thread.h>
 #endif
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -393,3 +393,5 @@ void bp_trace_submit(const char *xpdir, const char *version, const char *tug,
     s.sample.step_name = s.sample.segment_type = s.sample.motion_fault_reason = nullptr;
     head.store(h + 1, std::memory_order_release);
 }
+
+/* P5 include/diagnostic adaptation by wahltho (2026). */

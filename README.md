@@ -103,14 +103,18 @@ https://github.com/olivierbutler/BetterPusbackMod/releases
 
 ## Building BetterPushback
 
-To build BetterPushback, check to see you have the pre-requisites installed. The
-Linux and Windows versions are built in one step on an Ubuntu 16.04 (or
-compatible) machine and the Mac version is obviously built on macOS (10.9
-or later).
+Build prerequisites and the reviewed toolchain are documented in
+[README-docker.md](README-docker.md). The Mac version is built natively with
+Xcode/AppleClang; Windows and Linux are built with the pinned Ubuntu 22.04
+amd64 Docker image. The build uses a verified, independent dependency prefix
+specified by `BPB_DEPS_ROOT` (default `~/dev/BPB/deps`), rather than a sibling
+libacfutils checkout. See [deps/README.md](deps/README.md).
 
 >Note: __on macOS only__ , by using the option ```-f```, the script will build also the linux and windows versions. see ```README-docker.md```. Use ```-m``` on a development build to emulate the enlarged macOS Ground Operations layout on Windows or Linux.
 
-For the Linux and Mac build pre-requisites, see ```build_xpl.sh```
+Use `-t` for development telemetry and `BPB_DRY_RUN=1` to inspect the build
+plan without compiling. The build host requirements do not imply a particular
+minimum supported simulator or macOS version.
 
 ### Operational interface selection
 
@@ -168,14 +172,18 @@ Once you have the pre-requisite build packages installed, simply run:
 ```
 $ ./build_release [-f]
 ```
-This builds the dependencies and then proceeds to build BetterPushback for the appropriate target platforms. Please note that this builds a
-stand-alone version of the plugin that is to be installed into the global
-Resources/plugins directory in X-Plane.
+On macOS this verifies the pre-provisioned dependencies, builds all three
+platforms, audits the linked binaries and creates the local plugin directory
+and versioned ZIP. It does not rebuild the third-party dependencies or deploy
+to X-Plane. Public distribution is separately blocked pending complete
+source, license, attribution and static relink review.
 ***
 ```
 $ ./build_xpl.sh [-f]
 ```
-This builds only the `.xpl` files. The option described above can also be used.
+This builds the requested `.xpl` files. All requested artifacts must pass the
+link contract before the output XPLs and their local package copies are
+promoted together; failures leave the previous qualified outputs intact.
 ***
 ```
 $ ./install_xplane.sh
@@ -191,8 +199,8 @@ To add a voice set, see `data/msgs/README.txt` for the information.
 
 ## Running the regression tests
 
-The focused regression matrix requires a POSIX shell, a C compiler, Python 3,
-and the same sibling `libacfutils` dependency tree used by the plugin build.
+The focused regression matrix requires a POSIX shell, C/C++ toolchain, Python 3,
+and the same verified independent `BPB_DEPS_ROOT` used by the plugin build.
 Run all current suites with:
 
 ```
@@ -243,17 +251,14 @@ mirrored to the slave. Other commands remain local.
 The Ground Operations **Call tug** button dispatches
 `BetterPushback/connect_first` through the normal command handler.
 
-### libacfutils Library Required
+### Independent dependencies
 
-I removed from the project. It need to by downloaded separatly. To make sure you have a matched version, take the fork in my repository.
-To connect with the library setup the Library in the "CMakeLists.txt" File in the "src" directory.
-
-file(GLOB LIBACFUTILS "../../../libs/libacfutils")
-
-As I found out in the last view days the relation to this library are very hard and many issues come from here ... it is not possible to splitup the library.
-
-The library can be found here:
-https://github.com/olivierbutler/libacfutils
+The required platform-specific SDK and static third-party libraries are
+defined in [deps/manifest](deps/manifest), with versions, provenance and
+artifact hashes. Follow [deps/README.md](deps/README.md) to provision and
+verify the independent prefix. BPB-owned support code retains its applicable
+CDDL and source notices; the historical libacfutils project remains a
+provenance reference, not a required linked library or build checkout.
 
 ### CREDIT
 

@@ -10,9 +10,10 @@ import tempfile
 import run_pushback_speed_tests as fixture
 from route_projection_source import function
 from route_feasibility_source import DELTA, without_route_feasibility
+from p5_product_projection import reverse_p5
 
 repo = Path(__file__).resolve().parents[1]
-lib = repo.parent / 'libacfutils'
+deps = fixture.deps
 driving = (repo / 'src/driving.c').read_text()
 controller = (repo / 'src/bp.c').read_text()
 camera = (repo / 'src/bp_cam.c').read_text()
@@ -20,7 +21,7 @@ xplane = (repo / 'src/xplane.c').read_text()
 for name in DELTA:
     before = subprocess.check_output(['git', 'show',
         f'21ffec1814be737e7a0520dd33ce74904a6908d0:src/{name}'], cwd=repo, text=True)
-    assert without_route_feasibility(name, (repo / 'src' / name).read_text()) == before, name
+    assert without_route_feasibility(name, reverse_p5(name, (repo / 'src' / name).read_text())) == before, name
 message = re.search(r'const char \*\nbp_route_infeasible_message\(void\) \{[^}]+\}', controller).group()
 close = fixture.function(camera, 'bp_cam_close')
 guard = close[close.index('    /* Reject acceptance'):close.index('    if (bp_floop_nightlamp')]
@@ -59,8 +60,8 @@ with tempfile.TemporaryDirectory(prefix='bpb-route-feasibility-') as tmp:
         '-DDEBUG', '-D_GNU_SOURCE', f'-DAPL={int(sys.platform == "darwin")}',
         '-DIBM=0', f'-DLIN={int(sys.platform != "darwin")}',
         '-DXPLM200=1', '-DXPLM300=1', '-DXPLM400=1',
-        f'-I{repo / "src"}', f'-I{lib / "src"}', f'-I{lib / "SDK/CHeaders/XPLM"}', f'-I{tmp}',
-        str(repo / 'tests/route_feasibility_test.c'), str(lib / 'src/list.c'),
+        f'-I{repo / "src"}', f'-I{deps / "sdk/4.1.1/CHeaders/XPLM"}', f'-I{tmp}',
+        str(repo / 'tests/route_feasibility_test.c'), str(repo / 'src/support/list.c'),
         '-lm', '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
     (tmp / 'route_cache_parse.inc').write_text(function(driving, 'routes_load'))

@@ -1,8 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include <acfutils/helpers.h>
-#include <acfutils/math.h>
+#include "support/base.h"
+#include "support/math_support.h"
 #include "driving.h"
 #include "towbar_kinematics.h"
 #include "towbar_speed.h"

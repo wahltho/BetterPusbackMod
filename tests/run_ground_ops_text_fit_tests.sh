@@ -2,13 +2,17 @@
 set -eu
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$test_dir/.." && pwd)
+platform="-DAPL=0 -DIBM=0 -DLIN=1"
+if [ "$(uname)" = Darwin ]; then
+    platform="-DAPL=1 -DIBM=0 -DLIN=0"
+fi
 test_root=$(mktemp -d)
 trap 'rm -rf "$test_root"' EXIT HUP INT TERM
-cc -std=c99 -Wall -Wextra -Werror -I"$repo_dir/src" \
-    -I"$repo_dir/../libacfutils/src" -c \
+cc -std=c99 -Wall -Wextra -Werror $platform -I"$repo_dir/src" \
+    -c \
     "$repo_dir/src/ground_ops_state.c" -o "$test_root/state.o"
-cc -std=c99 -Wall -Wextra -Werror \
-    -I"$repo_dir/../libacfutils/src" -c \
+cc -std=c99 -Wall -Wextra -Werror $platform \
+    -I"$repo_dir/src" -c \
     "$test_dir/intl_test_stub.c" -o "$test_root/intl_test_stub.o"
 host_flags=""
 if [ "$(uname)" = Darwin ]; then

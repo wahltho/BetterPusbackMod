@@ -32,13 +32,16 @@ def function_source(source, name):
 
 repo = Path(__file__).resolve().parent.parent
 from trace_source import without_trace
-source = without_trace((repo / "src/bp.c").read_text())
+from p5_product_projection import reverse_p5
+live_source = (repo / "src/bp.c").read_text()
+source = without_trace(live_source)
+historical = without_trace(reverse_p5("bp.c", live_source))
 upstream = subprocess.check_output(
     ["git", "show", "86c04e3218759905231fe36d0840b9be4c86a959:src/bp.c"],
     cwd=repo, text=True
 )
 for name in ("pbrake_is_set", "brakes_set"):
-    current_lines = [line.rstrip() for line in function_source(source, name).splitlines()]
+    current_lines = [line.rstrip() for line in function_source(historical, name).splitlines()]
     upstream_lines = [line.rstrip() for line in function_source(upstream, name).splitlines()]
     assert current_lines == upstream_lines, name
 

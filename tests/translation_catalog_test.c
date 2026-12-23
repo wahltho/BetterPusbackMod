@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <acfutils/intl.h>
+#include "support/translate.h"
 
 #include "ground_ops_state.h"
 

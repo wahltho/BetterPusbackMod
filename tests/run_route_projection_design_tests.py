@@ -15,9 +15,11 @@ import run_pushback_speed_tests as fixture
 from route_projection_source import (BASELINE, without_route_projection,
                                      without_route_projection_header)
 from route_feasibility_source import without_route_feasibility
+from p5_product_projection import reverse_p5
 
 REPO = Path(__file__).resolve().parents[1]
-LIB = REPO.parent / 'libacfutils'
+DEPS = fixture.deps
+SUPPORT = REPO / 'src/support'
 
 
 def sha(path):
@@ -84,11 +86,12 @@ def trace_cases(path):
 
 def prepare(out, trace):
     fixture.protection()
-    driving=without_route_feasibility('driving.c', (REPO/'src/driving.c').read_text())
+    live_driving=(REPO/'src/driving.c').read_text()
+    driving=without_route_feasibility('driving.c', reverse_p5('driving.c', live_driving))
     frozen=subprocess.check_output(['git','show',BASELINE+':src/driving.c'],
                                    cwd=REPO,text=True)
     assert without_route_projection(driving)==frozen
-    header=without_route_feasibility('driving.h', (REPO/'src/driving.h').read_text())
+    header=without_route_feasibility('driving.h', reverse_p5('driving.h', (REPO/'src/driving.h').read_text()))
     assert without_route_projection_header(header)==subprocess.check_output(
         ['git','show',BASELINE+':src/driving.h'],cwd=REPO,text=True)
     # Mutations of conversion, constants, transaction and matching must fail.
@@ -109,11 +112,7 @@ def prepare(out, trace):
     full=out/'owners';full.mkdir()
     fixture.prepare(full, None, False, True, False)
     (out/'projection_driving.inc').write_text((full/'speed_driving.inc').read_text())
-    geom=(LIB/'src/geom.c').read_text()
-    base=(full/'speed_geometry.inc').read_text()
-    datum=re.search(r'const ellip_t wgs84 = \{.*?\};',geom,re.S).group()
-    extra=fixture.definitions(geom,['geo2ecef_mtr','vect3_dist','vect3_abs','vect3_sub'])
-    (out/'projection_geometry.inc').write_text(base+'\n'+datum+'\n'+extra)
+    driving=without_route_feasibility('driving.c', live_driving)
     original='\n'.join(function(frozen,n) for n in ('seg_world2local','seg_local2world'))
     original=re.sub(r'\b(seg_world2local|seg_local2world)\b',r'original_\1',original)
     (out/'projection_original.inc').write_text(original)
@@ -149,13 +148,13 @@ def main():
                                                   '-fno-omit-frame-pointer'])]:
         binary=out/('projection-'+label)
         command=[os.environ.get('CC','cc'),'-std=c99','-Wall','-Wextra','-Werror',
-            '-Wno-unused-function','-DDEBUG','-D_GNU_SOURCE','-DAPL=0','-DIBM=0',
-            '-DLIN=1','-DXPLM200=1','-DXPLM300=1','-DXPLM400=1',*flags,
+            '-Wno-unused-function','-DDEBUG','-D_GNU_SOURCE',*fixture.platform_flags,
+            '-DXPLM200=1','-DXPLM300=1','-DXPLM400=1',*flags,
             '-include',str(out/'host_string_compat.h'),
             '-I'+str(out),'-I'+str(REPO/'tests'),'-I'+str(REPO/'src'),
-            '-I'+str(LIB/'src'),'-I'+str(LIB/'SDK/CHeaders/XPLM'),
-            str(REPO/'tests/route_projection_design_test.c'),str(LIB/'src/list.c'),
-            str(LIB/'src/avl.c'),'-lm','-o',str(binary)]
+            '-I'+str(DEPS/'sdk/4.1.1/CHeaders/XPLM'),
+            str(REPO/'tests/route_projection_design_test.c'),str(SUPPORT/'list.c'),
+            str(SUPPORT/'avl.c'),str(SUPPORT/'geom.c'),str(SUPPORT/'math_support.c'),'-lm','-o',str(binary)]
         subprocess.run(command,check=True);commands.append(command)
         run=subprocess.run([str(binary)],text=True,capture_output=True,
             env=dict(os.environ,UBSAN_OPTIONS='halt_on_error=1',

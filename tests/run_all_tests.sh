@@ -2,6 +2,11 @@
 set -eu
 
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+deps_dir=${BPB_DEPS_ROOT:-"$HOME/dev/BPB/deps"}
+
+# P5-specific exact source gate against the pinned pre-cutover product.
+python3 "$test_dir/p5_product_projection.py"
+python3 "$test_dir/run_support_golden_tests.py" --deps "$deps_dir"
 
 python3 "$test_dir/run_reload_safety_tests.py"
 python3 "$test_dir/run_aircraft_visibility_tests.py"
@@ -55,14 +60,19 @@ python3 "$test_dir/run_airport_cache_shell_tests.py"
 python3 "$test_dir/run_airport_cache_activation_tests.py"
 if [ -n "${BPB_TEST_LIBACFUTILS:-}" ]; then
     python3 "$test_dir/run_airport_cache_integration_tests.py"
-    python3 "$test_dir/run_airport_catalog_inprocess_tests.py"
 else
-    printf 'Pinned-library differential and in-plugin integration: set BPB_TEST_LIBACFUTILS to enable.\n'
+    printf 'Pinned-library airport differential: set BPB_TEST_LIBACFUTILS to enable.\n'
 fi
+
+python3 "$test_dir/run_airport_catalog_inprocess_tests.py"
 
 printf 'Running runtime telemetry disabled test\n'
 repo_dir=$(CDPATH= cd -- "$test_dir/.." && pwd)
 telemetry_test_dir=$(mktemp -d)
+platform="-DAPL=0 -DIBM=0 -DLIN=1"
+if [ "$(uname)" = Darwin ]; then
+    platform="-DAPL=1 -DIBM=0 -DLIN=0"
+fi
 trap 'rm -rf "$telemetry_test_dir"' EXIT HUP INT TERM
 for test in motion_force_test motion_envelope_test; do
     printf 'Running %s\n' "$test"
@@ -70,11 +80,29 @@ for test in motion_force_test motion_envelope_test; do
         "$test_dir/$test.c" -lm -o "$telemetry_test_dir/$test"
     "$telemetry_test_dir/$test"
 done
-cc -std=c99 -Wall -Wextra -Werror \
-    -I"$repo_dir/src" -I"$repo_dir/../libacfutils/src" \
+cc -std=c99 -Wall -Wextra -Werror $platform \
+    -I"$repo_dir/src" \
     "$repo_dir/src/telemetry.c" "$test_dir/telemetry_disabled_test.c" \
     -lm -o "$telemetry_test_dir/telemetry_disabled_test"
 "$telemetry_test_dir/telemetry_disabled_test" \
     "$telemetry_test_dir/must_not_exist.csv"
+
+if [ -n "${BPB_TEST_LIBACFUTILS:-}" ]; then
+    printf 'Running pinned support and controller differential tests\n'
+    python3 "$test_dir/run_support_differential_tests.py" \
+        --oracle "$BPB_TEST_LIBACFUTILS" --sdk "$deps_dir/sdk/4.1.1"
+    python3 "$test_dir/run_support_differential_tests.py" \
+        --oracle "$BPB_TEST_LIBACFUTILS" --sdk "$deps_dir/sdk/4.1.1" --release
+    python3 "$test_dir/run_support_controller_differential.py" \
+        --oracle "$BPB_TEST_LIBACFUTILS" --deps "$deps_dir"
+    python3 "$test_dir/run_support_p4_tests.py" \
+        --oracle "$BPB_TEST_LIBACFUTILS" --deps "$deps_dir" \
+        --codec-fixtures "${BPB_TEST_CODEC_FIXTURES:-$test_dir/support_p4/fixtures}"
+else
+    printf 'Running production support controller integration (no oracle)\n'
+    python3 "$test_dir/run_support_controller_differential.py" \
+        --support-only --deps "$deps_dir"
+    printf 'Support/controller differential: set BPB_TEST_LIBACFUTILS to enable (P4 fixtures: BPB_TEST_CODEC_FIXTURES).\n'
+fi
 
 printf 'All BetterPushback regression tests passed.\n'

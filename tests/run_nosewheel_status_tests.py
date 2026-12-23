@@ -31,7 +31,10 @@ def function(source, name):
 repo = Path(__file__).resolve().parent.parent
 from trace_source import without_trace
 from towbar_source import without_towbar
-source = without_trace((repo / "src/bp.c").read_text())
+from p5_product_projection import reverse_p5
+live_source = (repo / "src/bp.c").read_text()
+source = without_trace(live_source)
+historical = without_trace(reverse_p5("bp.c", live_source))
 header = (repo / "src/bp.h").read_text()
 plugin = (repo / "src/xplane.c").read_text()
 metadata = source[source.index("/* Stable semantic values"):
@@ -66,7 +69,7 @@ for pattern in (r"dr_set\w*\(&drs\.(?:leg_len|lbrake|rbrake|parkbrake)\b",
                 r"bp\.anim\.nosewheel_rot_spd\s*=",
                 r"dr_getvf32\(&drs\.tire_rot_spd",
                 r"^\s*brakes_set\(B_(?:TRUE|FALSE)\);"):
-    assert sites(without_towbar(source), pattern) == sites(baseline, pattern), pattern
+    assert sites(without_towbar(historical), pattern) == sites(baseline, pattern), pattern
 
 
 def custody_path(text):
@@ -84,7 +87,7 @@ for pattern in (
     r"bp\.(?:step\s*(?:\+\+|=)|anim\.nosewheel_rot_spd\s*=)",
     r"dr_getvf32\(&drs\.tire_rot_spd"
 ):
-    assert sites(custody_path(without_towbar(source)), pattern) == sites(custody_path(baseline), pattern), pattern
+    assert sites(custody_path(without_towbar(historical)), pattern) == sites(custody_path(baseline), pattern), pattern
 assert "crc64_rand" not in metadata and "crc64_srand" not in metadata
 for name in ("bp_start", "bp_stop", "bp_state_init", "bp_fini", "bp_complete"):
     assert "nw_" in function(source, name), name
