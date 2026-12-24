@@ -17,6 +17,7 @@ import signal
 import subprocess
 import tempfile
 from manual_towbar_source import without_manual_towbar
+from plan_retention_source import without_plan_retention
 from p5_product_projection import CONTRIBUTOR_NOTICE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,7 +57,8 @@ def source(name, old=False):
     if old:
         return run(["git", "show", f"{BASELINE}:src/{name}"], cwd=ROOT,
                    capture_output=True, text=True).stdout
-    return without_manual_towbar(name, (ROOT / "src" / name).read_text())
+    current = without_plan_retention(name, (ROOT / "src" / name).read_text())
+    return without_manual_towbar(name, current)
 
 
 def body(src, name):

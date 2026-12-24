@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from manual_towbar_source import without_manual_towbar
+from plan_retention_source import without_plan_retention
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "d88e575e2389f1c071cc455a21ba4704b4309d13"
@@ -37,7 +38,7 @@ def verify():
         original = subprocess.check_output(
             ["git", "-C", str(ROOT), "show", f"{PIN}:{path}"]
         ).decode("utf-8")
-        assert reverse_p5(path, current) == original, path
+        assert reverse_p5(path, without_plan_retention(path, current)) == original, path
     print(f"P5 mechanical product projection: {len(PROJECTIONS)} files byte-identical")
 
 

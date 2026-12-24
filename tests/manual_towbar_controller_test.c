@@ -103,7 +103,6 @@ static void tug_set_pos(tug_t *t, vect2_t p, double hdg, double spd)
 static void tug_set_cradle_beeper_on(tug_t *t, bool b) { UNUSED(t); UNUSED(b); }
 static void tug_set_lift_in_transit(bool b) { UNUSED(b); }
 static void tug_set_TE_override(tug_t *t, bool b) { UNUSED(t); UNUSED(b); }
-static void XPLMSpeakString(const char *s) { UNUSED(s); }
 static void nw_end_requested(void) {}
 static void nw_new_operation(bool b) { UNUSED(b); }
 static void bp_reconnect_notify(void) { reconnects++; }
@@ -118,7 +117,8 @@ static bool bp_cam_is_running(void) { return false; }
 bool_t route_geometry_feasible(const vehicle_t *veh, const list_t *segs)
 { UNUSED(veh); UNUSED(segs); return true; }
 static const char *bp_route_infeasible_message(void) { return "infeasible"; }
-static void bp_complete(void) { assert(!"unexpected completion"); }
+/* pb_step_grab() ends a failed connection through bp_tug_failed() (#90). */
+static void bp_tug_failed(const char *msg) { UNUSED(msg); assert(!"unexpected completion"); }
 static void pb_step_connect_grab(void) { assert(!"not a towbar"); }
 static void pb_step_connect_winch(void) { assert(!"not a towbar"); }
 static double artificial_delay(double t) { return t; }

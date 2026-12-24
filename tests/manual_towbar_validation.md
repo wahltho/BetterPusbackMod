@@ -3,7 +3,9 @@
 Run `python3 tests/run_manual_towbar_tests.py`. The tests compile only
 standalone host executables; neither X-Plane nor a plugin build is required.
 The production changes are confined to `src/bp.c` and
-`src/towbar_kinematics.h` and the baseline is `ce674b5`.
+`src/towbar_kinematics.h`. The fork compares against `ce674b5` (after
+the local support cutover), reversing the exact #90 plan-retention edits
+before the manual towbar changes.
 
 ## Trace reproduction
 
