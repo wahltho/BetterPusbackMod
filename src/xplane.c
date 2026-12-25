@@ -2043,6 +2043,9 @@ bp_priv_disable(void)
     if (!inited)
         return;
 
+    /* Release planner callbacks and weather before destroying their owner.
+     * An interrupted planner must not persist a route. */
+    bp_cam_cancel_for_disable();
     ground_ops_ui_fini();
     main_intf_hide();
     cfg_cleanup();

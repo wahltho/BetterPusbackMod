@@ -11,6 +11,18 @@ from route_projection_source import function
 
 repo = Path(__file__).resolve().parents[1]
 source = (repo / "src/xplane.c").read_text().replace("PLUGIN_API ", "")
+camera = (repo / "src/bp_cam.c").read_text()
+controller = (repo / "src/bp.c").read_text()
+
+# The fake core does not run the controller. Check the real idle teardown
+# chain that clears pending requests without a planner cancel notification.
+assert "bp_complete();" in function(controller, "bp_fini")
+complete = function(controller, "bp_complete")
+idle = complete[complete.index("if (!bp_started)"):complete.index("bp_started = B_FALSE;")]
+assert "late_plan_requested = B_FALSE;" in idle and "bp_done_notify();" in idle
+assert "start_after_cam = B_FALSE;" in function(source, "bp_done_notify")
+assert "void bp_cam_cancel_for_disable(void);" in (repo / "src/bp_cam.h").read_text()
+
 functions = (
     "bp_get_lang", "xlate_init", "set_xp11_tug_hidden", "init_core_state", "get_pref_widget_status",
     "enable_menu_items", "set_pref_widget_status", "coupled_state_change",
@@ -27,10 +39,14 @@ cases = (
     "aircraft-unload-reload", "retiring-disable", "ready-retirement",
     "xp11-owned", "xp11-unowned", "config-failure-retry",
     "shell-menu-failure", "core-menu-failure",
+    "planner-reenable", "classic-planner-reenable",
 )
 
 with tempfile.TemporaryDirectory(prefix="bpb-activation-") as directory:
     work = Path(directory)
+    (work / "planner_close.inc").write_text("\n".join(
+        function(camera, name) for name in ("bp_cam_close",
+            "bp_cam_cancel_for_disable", "bp_cam_cancel")))
     blocks = []
     for name in functions:
         if name == "bp_get_lang":

@@ -71,7 +71,7 @@ static int configured_mode, conf_storage, *bp_conf = &conf_storage;
 static int shell_handlers, poll_registered, status_registered, scheduled;
 static int tug_live, cab_live, ui_live, ui_enabled, ff_live, nw_enabled, prefs_live;
 static int tug_inits, tug_finis, cab_inits, cab_finis, ui_inits, ui_finis;
-static int ff_inits, ff_finis, bp_finis, cfg_cleanups, context_resets, camera_cancels;
+static int ff_inits, ff_finis, bp_finis, cfg_cleanups, context_resets;
 static int service_starts, service_destroys, service_cancels, catalog_destroys;
 static int catalog_live, last_nw_reason;
 struct bp_airport_cache_service { bp_airport_cache_state_t state; int live, cancelled; };
@@ -169,9 +169,83 @@ static void ground_ops_ui_set_enabled(bool_t enabled) { ui_enabled = enabled; }
 static bool_t ground_ops_ui_is_enabled(void) { return ui_enabled; }
 static bool_t ground_ops_ui_init(void)
 { assert(tug_live && !ui_live && !cache_ready_value); ++ui_inits; ui_live = 1; return ui_ok; }
-static void ground_ops_ui_fini(void) { if (ui_live) { ui_live = 0; ++ui_finis; } }
-static void bp_cam_cancel(void) { assert(inited && airportdb); ++camera_cancels; }
-static void bp_fini(void) { assert(inited && airportdb && tug_live); ++bp_finis; }
+/* The close path runs against live fake SDK resources, not a stub that
+ * merely clears planner_open. A second release must be a no-op. */
+static bool_t cam_inited, pred_segs, pred_live, key_sniffer, move_camera;
+static bool_t planner_pred_key, fov_pushed, eye_tracking, bottom_msg;
+static int fake_win;
+static void *bp_floop_nightlamp, *cam_lamp_inst, *cam_lamp_obj;
+static int saved_visibility, saved_cloud_types[3], saved_real_wx;
+static float fsaved_cloud_types[3];
+static struct { int visibility, cloud_types[3], use_real_wx; } drs;
+static struct { int segs; bool_t preserve_rejected_legacy_route; } bp;
+static struct { bool_t recognized; } planner_gate_context;
+typedef struct { unsigned slot; } gate_route_slot_info_t;
+static struct {
+    bool_t suppress_save, dirty;
+    int loaded_slot, save_slot;
+    gate_route_slot_info_t slots[1];
+} planner_gate_routes;
+static struct { const char *name; XPLMCommandRef cmd; } view_cmds[] = {
+    { "move", "move" }, { NULL, NULL }
+};
+static int planner_closes, planner_notifications, route_writes;
+static void bp_delete_all_segs(void) { bp.segs = 0; }
+static int *list_head(int *segs) { return *segs ? segs : NULL; }
+#define route_geometry_feasible(...) (B_TRUE)
+#define planner_route_show_message(...) assert(0)
+static bool_t emergency_tow_allows_persistent_routes(void) { return B_TRUE; }
+static bool_t bp_legacy_routes(void) { return B_FALSE; }
+static bool_t gate_route_cache_save(void *ctx, unsigned slot, int *segs,
+    gate_route_slot_info_t *saved)
+{
+    assert(ctx && slot == 0 && *segs);
+    ++route_writes;
+    saved->slot = slot;
+    return B_TRUE;
+}
+static void planner_clear_predicted_segments(void) { pred_segs = 0; }
+static void planner_prediction_key_invalidate(bool_t *key) { *key = 0; }
+static void list_destroy(bool_t *list) { assert(!*list && pred_live); pred_live = 0; }
+static void XPLMDestroyWindow(int window)
+{
+    assert(window && fake_win && inited && airportdb && tug_live && cab_live);
+    assert(ui_live == ui_enabled);
+    fake_win = 0;
+    ++planner_closes;
+}
+static void XPLMDestroyFlightLoop(void *loop) { assert(loop); }
+static void XPLMDestroyInstance(void *instance) { assert(instance); }
+static void XPLMUnloadObject(void *object) { assert(object); }
+static void XPLMUnregisterCommandHandler(XPLMCommandRef cmd, int handler, int before, void *ref)
+{ assert(cmd && handler && before && !ref); move_camera = 0; }
+static void XPLMUnregisterKeySniffer(int handler, int before, void *ref)
+{ assert(handler && before && !ref); key_sniffer = 0; }
+static XPLMCommandRef XPLMFindCommand(const char *name) { return name; }
+static void XPLMCommandOnce(XPLMCommandRef cmd) { assert(cmd); }
+static void dr_seti(int *dr, int value) { *dr = value; }
+static void dr_setf(int *dr, int value) { *dr = value; }
+static void dr_setvf32(int *dr, float *values, int offset, int count)
+{
+    assert(!offset && count == 3);
+    for (int i = 0; i < count; ++i) dr[i] = (int)values[i];
+}
+static void pop_fov_values(void) { assert(fov_pushed); fov_pushed = 0; }
+static void eye_track_fini(void) { eye_tracking = 0; }
+static void clear_bottom_msg(void) { bottom_msg = 0; }
+static void bp_planner_cancel_notify(void) { ++planner_notifications; }
+#include "planner_close.inc"
+static void ground_ops_ui_fini(void)
+{
+    assert(!cam_inited && !planner_open);
+    if (ui_live) { ui_live = 0; ++ui_finis; }
+}
+static void bp_fini(void)
+{
+    assert(inited && airportdb && tug_live && !cam_inited && !planner_open);
+    bp_cam_cancel();
+    ++bp_finis;
+}
 static bool_t dr_find(dr_t *dr, const char *name)
 {
     if (!strcmp(name, "scp/api/ismaster")) { *dr = sc_role; return sc_role >= 0; }
@@ -263,6 +337,44 @@ static void assert_ready(void)
 }
 static void ready(void)
 { service.state = BP_CACHE_READY; assert(poll_cache() == 0); assert_ready(); }
+static void open_planner(void)
+{
+    assert_ready();
+    assert(!cam_inited && !fake_win && !key_sniffer && !move_camera && !pred_live);
+    cam_inited = planner_open = fake_win = key_sniffer = move_camera = 1;
+    pred_live = pred_segs = planner_pred_key = fov_pushed = eye_tracking = bottom_msg = 1;
+    bp.segs = planner_gate_context.recognized = planner_gate_routes.dirty = 1;
+    planner_gate_routes.save_slot = 0;
+    saved_visibility = 15;
+    saved_real_wx = 1;
+    for (int i = 0; i < 3; ++i) {
+        fsaved_cloud_types[i] = (float)(i + 1);
+        drs.cloud_types[i] = 0;
+    }
+    drs.visibility = drs.use_real_wx = 0;
+}
+static void verify_planner_shutdown(void)
+{
+    for (int cycle = 1; cycle <= 2; ++cycle) {
+        open_planner();
+        /* The camera owns the resources even if the public flag is stale. */
+        if (cycle == 2) planner_open = B_FALSE;
+        XPluginDisable();
+        assert_disabled();
+        assert(planner_closes == cycle && !planner_notifications && !route_writes);
+        assert(!cam_inited && !planner_open && !plan_complete && !bp.segs);
+        assert(!fake_win && !key_sniffer && !move_camera && !pred_live && !planner_pred_key);
+        assert(!fov_pushed && !eye_tracking && !bottom_msg);
+        assert(drs.visibility == 15 && drs.use_real_wx == 1);
+        for (int i = 0; i < 3; ++i) assert(drs.cloud_types[i] == i + 1);
+        XPluginDisable();
+        assert_disabled();
+        enable_shell();
+        ready();
+        assert(!cam_inited && !planner_open && !plan_complete && !bp.segs);
+        assert(planner_closes == cycle && !planner_notifications && !route_writes);
+    }
+}
 static void request_role(int role) { assert(cache_slave_write(NULL, &role)); }
 static void reload(void)
 { bp_sched_reload(); assert(reload_rqst && scheduled); assert(bp_do_reload(0, 0, 0, NULL) == 0); assert_shell(); }
@@ -301,6 +413,13 @@ int main(int argc, char **argv)
         } else if (!strcmp(test, "ready-then-pending-disable")) {
             ready(); XPluginDisable(); assert_disabled();
             enable_shell(); assert(tug_inits == 1 && cab_inits == 1 && service_starts == 2);
+        } else if (!strcmp(test, "planner-reenable") ||
+                   !strcmp(test, "classic-planner-reenable")) {
+            if (!strcmp(test, "classic-planner-reenable"))
+                configured_mode = BP_INTERFACE_MODE_LEGACY_MAGIC_SQUARES;
+            ready();
+            assert(ui_live == !configured_mode);
+            verify_planner_shutdown();
         } else if (!strcmp(test, "ready-reload")) {
             request_role(1); ready(); assert(slave_mode);
             reload(); assert(!slave_mode && catalog_destroys == 1 && service_starts == 2);
@@ -347,8 +466,10 @@ int main(int argc, char **argv)
             XPluginReceiveMessage(0, XPLM_MSG_PLANE_UNLOADED, NULL);
             assert(cache_plane_unloaded && !ff_inits && !context_resets);
             reload(); assert(cache_plane_unloaded); ready(); assert(!ff_inits);
+            open_planner();
             XPluginReceiveMessage(0, XPLM_MSG_PLANE_LOADED, NULL);
-            assert(!cache_plane_unloaded && ff_inits == 1 && context_resets == 2 && camera_cancels == 1);
+            assert(!cache_plane_unloaded && ff_inits == 1 && context_resets == 2);
+            assert(planner_closes == 1 && planner_notifications == 1 && !route_writes);
         } else {
             request_role(1); memset(bp_tug_name, 'x', sizeof(bp_tug_name));
             assert(cache_operation_write(NULL, NULL));
