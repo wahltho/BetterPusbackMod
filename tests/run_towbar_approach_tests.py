@@ -34,7 +34,12 @@ def towbar_step(name):
 old = subprocess.check_output(["git", "show", "e9c9f1b:src/bp.c"], cwd=repo, text=True)
 for name in ("towbar_short_approach", "pb_step_waiting_for_pbrake", "pb_step_grab",
              "pb_step_driving_up_connect", "pbrake_is_set", "brakes_set"):
-    assert fixture.function(bp, name) == fixture.function(old, name), name
+    actual = fixture.function(bp, name)
+    if name == "pb_step_grab":
+        reset = "            s->hold = (bp_bar_hold_t){0};\n"
+        assert actual.count(reset) == 1
+        actual = actual.replace(reset, "")
+    assert actual == fixture.function(old, name), name
 for path in ("src/driving.c", "src/tug.c"):
     assert (repo / path).read_bytes() == subprocess.check_output(
         ["git", "show", "e9c9f1b:" + path], cwd=repo), path
