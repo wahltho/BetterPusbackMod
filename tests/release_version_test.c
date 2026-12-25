@@ -7,7 +7,7 @@
 int
 main(void)
 {
-    assert(strcmp(BP_PLUGIN_VERSION, "v1.17-wahltho.20") == 0);
+    assert(strcmp(BP_PLUGIN_VERSION, "v1.17-wahltho.21") == 0);
     assert(!bp_release_version_is_newer("v1.17", BP_UPSTREAM_VERSION));
     assert(!bp_release_version_is_newer("v1.17.0", BP_UPSTREAM_VERSION));
     assert(!bp_release_version_is_newer("v1.16.2", BP_UPSTREAM_VERSION));
