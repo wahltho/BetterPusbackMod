@@ -35,8 +35,10 @@ def verify():
     for path in sorted(PROJECTIONS):
         current = (ROOT / path).read_text(encoding="utf-8")
         assert current.endswith(CONTRIBUTOR_NOTICE), path
+        # The MinGW writer fix came after the migration, independently of P5.
+        reference = "521f3831667febef37a3adff3d4454526e00e2ae" if path == "src/trace.cpp" else PIN
         original = subprocess.check_output(
-            ["git", "-C", str(ROOT), "show", f"{PIN}:{path}"]
+            ["git", "-C", str(ROOT), "show", f"{reference}:{path}"]
         ).decode("utf-8")
         assert reverse_p5(path, without_plan_retention(path, current)) == original, path
     print(f"P5 mechanical product projection: {len(PROJECTIONS)} files byte-identical")

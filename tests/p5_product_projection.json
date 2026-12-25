@@ -169,8 +169,8 @@
   ],
   "src/trace.cpp": [
     {
-      "before": "#include <climits>\n#include <thread>\n#if defined(__MINGW32__) && !defined(_GLIBCXX_HAS_GTHREADS)\n#include \"../../libacfutils/mingw-std-threads/mingw.thread.h\"\n#endif\n#include <sys/stat.h>\n#include <fcntl.h>\n",
-      "after": "#include <climits>\n#include <thread>\n#if defined(__MINGW32__) && !defined(_GLIBCXX_HAS_GTHREADS)\n#include <mingw.thread.h>\n#endif\n#include <sys/stat.h>\n#include <fcntl.h>\n"
+      "before": "#include <climits>\n#include <thread>\n#if defined(__MINGW32__) && !defined(_GLIBCXX_HAS_GTHREADS)\n#define MINGW_STDTHREAD_NO_STDLIB_REDEFINITION\n#include \"../../libacfutils/mingw-std-threads/mingw.thread.h\"\n#undef MINGW_STDTHREAD_NO_STDLIB_REDEFINITION\n#endif\n#include <sys/stat.h>\n#include <fcntl.h>\n",
+      "after": "#include <climits>\n#include <thread>\n#if defined(__MINGW32__) && !defined(_GLIBCXX_HAS_GTHREADS)\n#define MINGW_STDTHREAD_NO_STDLIB_REDEFINITION\n#include <mingw.thread.h>\n#undef MINGW_STDTHREAD_NO_STDLIB_REDEFINITION\n#endif\n#include <sys/stat.h>\n#include <fcntl.h>\n"
     }
   ],
   "src/tug.c": [
