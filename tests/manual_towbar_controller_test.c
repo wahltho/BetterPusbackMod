@@ -104,7 +104,7 @@ static void tug_set_lift_in_transit(bool b) { UNUSED(b); }
 static void tug_set_TE_override(tug_t *t, bool b) { UNUSED(t); UNUSED(b); }
 static void nw_end_requested(void) {}
 static void nw_new_operation(bool b) { UNUSED(b); }
-static void bp_reconnect_notify(void) { reconnects++; }
+static bool_t bp_reconnect_notify(void) { reconnects++; return B_TRUE; }
 static void acf_plg_debut(void) {}
 static void msg_play(int m) { if (m == MSG_OP_COMPLETE) end_messages++; }
 static double msg_dur(int m) { UNUSED(m); return 1; }

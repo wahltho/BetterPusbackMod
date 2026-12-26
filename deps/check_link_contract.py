@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Fail-closed P5 XPL link-contract audit; no reference checkout at runtime.
-
 Linux/Windows are inspected directly from the ELF64/PE32+ image. macOS uses
 the native Xcode lipo, otool, nm and dyld_info tools to check both slices,
 including the loader's actual bind/export information. Run before staging.
@@ -16,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-
 # Canonical, unchanged Dec 22 P0 XPLs, BPB baseline d88e575e2389f1c071cc455a21ba4704b4309d13.
 # Capture: Linux llvm-nm -D -u --format=posix; Win llvm-readobj --coff-imports
 # --coff-exports; Mac nm -arch <slice> -m -u and dyld_info -arch <slice> -imports.
@@ -26,10 +24,9 @@ BASELINE_SHA256 = {
     "win-64": "c5fa593702ebb93f25790231e08595ec5a3f45520322023bb479f112c08dccf5",
     "mac-64": "e38cb5b5e1f9e23bbbcf678e63c9f134d771293d98d986bf4a92846927914255",
 }
-LINUX_UNDEFINED_SHA256 = "b335faee15cac41b3a64f61f768e9a69f74eae302dbeb9420ad58532a74050bf"
+LINUX_UNDEFINED_SHA256 = "2c53fcae151084b98630d8c9405cde407628559de8ed4f6890ff4c3353cdef1b"
 ENTRYPOINTS = frozenset(("XPluginStart", "XPluginStop", "XPluginEnable",
                          "XPluginDisable", "XPluginReceiveMessage"))
-
 
 def grouped(text):
     groups = {}
@@ -50,33 +47,32 @@ def grouped(text):
                 groups[owner].add(name)
     return groups
 
-
 # BEGIN FROZEN ALLOWLISTS
 LINUX_UNDEFINED = frozenset("""
-XCloseDisplay XFree XOpenDisplay XPCreateWidget XPDestroyWidget XPGetWidgetGeometry
-XPGetWidgetUnderlyingWindow XPLMAppendMenuItem XPLMAppendMenuItemWithCommand XPLMAppendMenuSeparator
-XPLMBindTexture2d XPLMBringWindowToFront XPLMCanWriteDataRef XPLMCommandOnce XPLMControlCamera
+XCloseDisplay XFree XOpenDisplay
+XPLMAppendMenuItem XPLMAppendMenuItemWithCommand XPLMAppendMenuSeparator
+XPLMBringWindowToFront XPLMCanWriteDataRef XPLMCommandOnce XPLMControlCamera
 XPLMCountPlugins XPLMCreateCommand XPLMCreateFlightLoop XPLMCreateInstance XPLMCreateMenu
-XPLMCreateProbe XPLMCreateWindowEx XPLMDebugString XPLMDestroyFlightLoop XPLMDestroyInstance
-XPLMDestroyMenu XPLMDestroyProbe XPLMDestroyWindow XPLMDisablePlugin XPLMDrawString
-XPLMDrawTranslucentDarkBox XPLMEnableFeature XPLMEnableMenuItem XPLMEnablePlugin XPLMFindCommand
+XPLMCreateProbe XPLMDebugString XPLMDestroyFlightLoop XPLMDestroyInstance
+XPLMDestroyMenu XPLMDestroyProbe XPLMDestroyWindow XPLMDisablePlugin
+XPLMEnableFeature XPLMEnableMenuItem XPLMEnablePlugin XPLMFindCommand
 XPLMFindDataRef XPLMFindPluginBySignature XPLMFindPluginsMenu XPLMFindSymbol
-XPLMGenerateTextureNumbers XPLMGetAllMonitorBoundsGlobal XPLMGetAllMonitorBoundsOS
+XPLMGetAllMonitorBoundsGlobal XPLMGetAllMonitorBoundsOS
 XPLMGetCycleNumber XPLMGetDataRefTypes XPLMGetDatab XPLMGetDatad XPLMGetDataf XPLMGetDatai
 XPLMGetDatavf XPLMGetDatavi XPLMGetLanguage XPLMGetMouseLocationGlobal XPLMGetMyID
 XPLMGetNthAircraftModel XPLMGetNthPlugin XPLMGetPluginInfo XPLMGetScreenBoundsGlobal
 XPLMGetScreenSize XPLMGetSystemPath XPLMGetVersions XPLMGetWindowGeometry XPLMGetWindowGeometryOS
 XPLMGetWindowGeometryVR XPLMGetWindowIsVisible XPLMHasKeyboardFocus XPLMInstanceSetPosition
 XPLMIsPluginEnabled XPLMIsWindowInFront XPLMLoadObject XPLMLoadObjectAsync XPLMLocalToWorld
-XPLMMeasureString XPLMProbeTerrainXYZ XPLMRegisterCommandHandler XPLMRegisterDataAccessor
+XPLMProbeTerrainXYZ XPLMRegisterCommandHandler XPLMRegisterDataAccessor
 XPLMRegisterFlightLoopCallback XPLMRegisterKeySniffer XPLMRemoveMenuItem XPLMScheduleFlightLoop
 XPLMSendMessageToPlugin XPLMSetDatab XPLMSetDatad XPLMSetDataf XPLMSetDatai XPLMSetDatavf
-XPLMSetDatavi XPLMSetGraphicsState XPLMSetMenuItemName XPLMSetWindowGeometry XPLMSetWindowGeometryOS
+XPLMSetDatavi XPLMSetMenuItemName XPLMSetWindowGeometry XPLMSetWindowGeometryOS
 XPLMSetWindowGeometryVR XPLMSetWindowIsVisible XPLMSetWindowPositioningMode
 XPLMSetWindowResizingLimits XPLMSetWindowTitle XPLMSpeakString XPLMTakeKeyboardFocus
 XPLMUnloadObject XPLMUnregisterCommandHandler XPLMUnregisterDataAccessor
 XPLMUnregisterFlightLoopCallback XPLMUnregisterKeySniffer XPLMWindowIsInVR XPLMWindowIsPoppedOut
-XPLMWorldToLocal XPSetWidgetProperty XPShowWidget _ITM_deregisterTMCloneTable
+XPLMWorldToLocal _ITM_deregisterTMCloneTable
 _ITM_registerTMCloneTable _Unwind_Resume _ZNKSt12__basic_fileIcE7is_openEv
 _ZNKSt13runtime_error4whatEv _ZNKSt5ctypeIcE13_M_widen_initEv
 _ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE16find_last_not_ofEPKcmm
@@ -173,14 +169,9 @@ feof ferror fflush fgetc fgets fileno flock floor floorf fmax fmin fmod fmodf fo
 fprintf fputc fputs fread free freeaddrinfo freeifaddrs freelocale freopen64 frexp fseek fseeko64
 fstat fstat64 fstatat64 fsync ftell ftello64 fwrite gai_strerror getaddrinfo getcontext getcwd
 getentropy getenv geteuid gethostbyname getifaddrs getnameinfo getpeername getpid getpwuid_r
-getsockname getsockopt gettimeofday glBegin glBindTexture glColor3f glColor4f glColorPointer
-glCullFace glDeleteTextures glDisable glDisableClientState glDrawArrays glDrawElements glEnable
-glEnableClientState glEnd glGenTextures glGetError glGetIntegerv glGetString glLineWidth
-glLoadIdentity glLoadMatrixf glMatrixMode glPixelStorei glPopAttrib glPopClientAttrib glPopMatrix
-glPushAttrib glPushClientAttrib glPushMatrix glScalef glScissor glTexCoord2f glTexCoordPointer
-glTexImage2D glTexParameteri glTranslatef glVertex2f glVertex2i glVertex3f glVertexPointer
-glXDestroyContext glXGetClientString glXGetCurrentContext glXGetProcAddress glXGetProcAddressARB
-glXQueryVersion gmtime gmtime_r htonl htons hypot if_nametoindex inet_ntop inet_pton ioctl isalnum
+getsockname getsockopt gettimeofday
+
+gmtime gmtime_r htonl htons hypot if_nametoindex inet_ntop inet_pton ioctl isalnum
 isspace listen llround localeconv localtime localtime_r log log10 log10f log2f logf lrintf lround
 lseek lseek64 lstat64 madvise makecontext malloc memchr memcmp memcpy memmove memrchr memset mkdir
 mkdirat mlock mmap modf mprotect munmap nanosleep newlocale ntohs open open64 openat64 opendir
@@ -262,14 +253,6 @@ wcscmp wcscoll wcscpy wcsftime wcslen wcsncmp wcsncpy wcsstr wcstombs wcsxfrm
 [ole32.dll]
 CLSIDFromString CoCreateInstance CoInitialize CoInitializeEx CoTaskMemFree CoUninitialize
 PropVariantClear StringFromCLSID
-[opengl32.dll]
-glBegin glBindTexture glColor3f glColor4f glColorPointer glCullFace glDeleteTextures glDisable
-glDisableClientState glDrawArrays glDrawElements glEnable glEnableClientState glEnd glGenTextures
-glGetError glGetIntegerv glGetString glLineWidth glLoadIdentity glLoadMatrixf glMatrixMode
-glPixelStorei glPopAttrib glPopClientAttrib glPopMatrix glPushAttrib glPushClientAttrib glPushMatrix
-glScalef glScissor glTexCoord2f glTexCoordPointer glTexImage2D glTexParameteri glTranslatef
-glVertex2f glVertex2i glVertex3f glVertexPointer wglDeleteContext wglGetCurrentContext
-wglGetCurrentDC wglGetProcAddress wglMakeCurrent
 [psapi.dll]
 EnumProcessModules GetModuleInformation
 [shell32.dll]
@@ -289,31 +272,28 @@ __WSAFDIsSet accept bind closesocket connect freeaddrinfo getaddrinfo gethostbya
 getpeername getservbyname getservbyport getsockname getsockopt htonl htons inet_addr inet_ntoa
 ioctlsocket listen ntohl ntohs recv recvfrom select send sendto setsockopt shutdown socket
 [xplm_64.dll]
-XPLMAppendMenuItem XPLMAppendMenuItemWithCommand XPLMAppendMenuSeparator XPLMBindTexture2d
+XPLMAppendMenuItem XPLMAppendMenuItemWithCommand XPLMAppendMenuSeparator
 XPLMBringWindowToFront XPLMCanWriteDataRef XPLMCommandOnce XPLMControlCamera XPLMCountPlugins
 XPLMCreateCommand XPLMCreateFlightLoop XPLMCreateInstance XPLMCreateMenu XPLMCreateProbe
-XPLMCreateWindowEx XPLMDebugString XPLMDestroyFlightLoop XPLMDestroyInstance XPLMDestroyMenu
-XPLMDestroyProbe XPLMDestroyWindow XPLMDisablePlugin XPLMDrawString XPLMDrawTranslucentDarkBox
+XPLMDebugString XPLMDestroyFlightLoop XPLMDestroyInstance XPLMDestroyMenu
+XPLMDestroyProbe XPLMDestroyWindow XPLMDisablePlugin
 XPLMEnableFeature XPLMEnableMenuItem XPLMEnablePlugin XPLMFindCommand XPLMFindDataRef
-XPLMFindPluginBySignature XPLMFindPluginsMenu XPLMFindSymbol XPLMGenerateTextureNumbers
+XPLMFindPluginBySignature XPLMFindPluginsMenu XPLMFindSymbol
 XPLMGetAllMonitorBoundsGlobal XPLMGetAllMonitorBoundsOS XPLMGetCycleNumber XPLMGetDataRefTypes
 XPLMGetDatab XPLMGetDatad XPLMGetDataf XPLMGetDatai XPLMGetDatavf XPLMGetDatavi XPLMGetLanguage
 XPLMGetMouseLocationGlobal XPLMGetMyID XPLMGetNthAircraftModel XPLMGetNthPlugin XPLMGetPluginInfo
 XPLMGetScreenBoundsGlobal XPLMGetScreenSize XPLMGetSystemPath XPLMGetVersions XPLMGetWindowGeometry
 XPLMGetWindowGeometryOS XPLMGetWindowGeometryVR XPLMGetWindowIsVisible XPLMHasKeyboardFocus
 XPLMInstanceSetPosition XPLMIsPluginEnabled XPLMIsWindowInFront XPLMLoadObject XPLMLoadObjectAsync
-XPLMLocalToWorld XPLMMeasureString XPLMProbeTerrainXYZ XPLMRegisterCommandHandler
+XPLMLocalToWorld XPLMProbeTerrainXYZ XPLMRegisterCommandHandler
 XPLMRegisterDataAccessor XPLMRegisterFlightLoopCallback XPLMRegisterKeySniffer XPLMRemoveMenuItem
 XPLMScheduleFlightLoop XPLMSendMessageToPlugin XPLMSetDatab XPLMSetDatad XPLMSetDataf XPLMSetDatai
-XPLMSetDatavf XPLMSetDatavi XPLMSetGraphicsState XPLMSetMenuItemName XPLMSetWindowGeometry
+XPLMSetDatavf XPLMSetDatavi XPLMSetMenuItemName XPLMSetWindowGeometry
 XPLMSetWindowGeometryOS XPLMSetWindowGeometryVR XPLMSetWindowIsVisible XPLMSetWindowPositioningMode
 XPLMSetWindowResizingLimits XPLMSetWindowTitle XPLMSpeakString XPLMTakeKeyboardFocus
 XPLMUnloadObject XPLMUnregisterCommandHandler XPLMUnregisterDataAccessor
 XPLMUnregisterFlightLoopCallback XPLMUnregisterKeySniffer XPLMWindowIsInVR XPLMWindowIsPoppedOut
 XPLMWorldToLocal
-[xpwidgets_64.dll]
-XPCreateWidget XPDestroyWidget XPGetWidgetGeometry XPGetWidgetUnderlyingWindow XPSetWidgetProperty
-XPShowWidget
 """)
 
 # Common union of nlist undefined symbols and actual dyld binds, by owner.
@@ -335,44 +315,32 @@ _AudioObjectGetPropertyData
 [CoreFoundation]
 _CFBundleCopyResourceURL _CFBundleGetMainBundle _CFRelease _CFURLGetFileSystemRepresentation
 ___CFConstantStringClassReference
-[OpenGL]
-_CGLChoosePixelFormat _CGLCreateContext _CGLDestroyContext _CGLDestroyPixelFormat
-_CGLGetCurrentContext _CGLGetPixelFormat _CGLSetCurrentContext _glBegin _glBindTexture _glColor3f
-_glColor4f _glColorPointer _glCullFace _glDeleteTextures _glDisable _glDisableClientState
-_glDrawArrays _glDrawElements _glEnable _glEnableClientState _glEnd _glFrontFace _glGenTextures
-_glGetError _glGetIntegerv _glGetString _glLineWidth _glLoadIdentity _glLoadMatrixf _glMatrixMode
-_glPixelStorei _glPopAttrib _glPopClientAttrib _glPopMatrix _glPushAttrib _glPushClientAttrib
-_glPushMatrix _glScalef _glScissor _glTexCoord2f _glTexCoordPointer _glTexImage2D _glTexParameteri
-_glTranslatef _glVertex2f _glVertex2i _glVertex3f _glVertexPointer
 [SystemConfiguration]
 _SCDynamicStoreCopyProxies
 [XPLM]
-_XPLMAppendMenuItem _XPLMAppendMenuItemWithCommand _XPLMAppendMenuSeparator _XPLMBindTexture2d
+_XPLMAppendMenuItem _XPLMAppendMenuItemWithCommand _XPLMAppendMenuSeparator
 _XPLMBringWindowToFront _XPLMCanWriteDataRef _XPLMCommandOnce _XPLMControlCamera _XPLMCountPlugins
 _XPLMCreateCommand _XPLMCreateFlightLoop _XPLMCreateInstance _XPLMCreateMenu _XPLMCreateProbe
-_XPLMCreateWindowEx _XPLMDebugString _XPLMDestroyFlightLoop _XPLMDestroyInstance _XPLMDestroyMenu
-_XPLMDestroyProbe _XPLMDestroyWindow _XPLMDisablePlugin _XPLMDrawString _XPLMDrawTranslucentDarkBox
+_XPLMDebugString _XPLMDestroyFlightLoop _XPLMDestroyInstance _XPLMDestroyMenu
+_XPLMDestroyProbe _XPLMDestroyWindow _XPLMDisablePlugin
 _XPLMEnableFeature _XPLMEnableMenuItem _XPLMEnablePlugin _XPLMFindCommand _XPLMFindDataRef
-_XPLMFindPluginBySignature _XPLMFindPluginsMenu _XPLMFindSymbol _XPLMGenerateTextureNumbers
+_XPLMFindPluginBySignature _XPLMFindPluginsMenu _XPLMFindSymbol
 _XPLMGetAllMonitorBoundsGlobal _XPLMGetAllMonitorBoundsOS _XPLMGetCycleNumber _XPLMGetDataRefTypes
 _XPLMGetDatab _XPLMGetDatad _XPLMGetDataf _XPLMGetDatai _XPLMGetDatavf _XPLMGetDatavi
 _XPLMGetLanguage _XPLMGetMouseLocationGlobal _XPLMGetMyID _XPLMGetNthAircraftModel _XPLMGetNthPlugin
 _XPLMGetPluginInfo _XPLMGetScreenBoundsGlobal _XPLMGetScreenSize _XPLMGetSystemPath _XPLMGetVersions
 _XPLMGetWindowGeometry _XPLMGetWindowGeometryOS _XPLMGetWindowGeometryVR _XPLMGetWindowIsVisible
 _XPLMHasKeyboardFocus _XPLMInstanceSetPosition _XPLMIsPluginEnabled _XPLMIsWindowInFront
-_XPLMLoadObject _XPLMLoadObjectAsync _XPLMLocalToWorld _XPLMMeasureString _XPLMProbeTerrainXYZ
+_XPLMLoadObject _XPLMLoadObjectAsync _XPLMLocalToWorld _XPLMProbeTerrainXYZ
 _XPLMRegisterCommandHandler _XPLMRegisterDataAccessor _XPLMRegisterFlightLoopCallback
 _XPLMRegisterKeySniffer _XPLMRemoveMenuItem _XPLMScheduleFlightLoop _XPLMSendMessageToPlugin
 _XPLMSetDatab _XPLMSetDatad _XPLMSetDataf _XPLMSetDatai _XPLMSetDatavf _XPLMSetDatavi
-_XPLMSetGraphicsState _XPLMSetMenuItemName _XPLMSetWindowGeometry _XPLMSetWindowGeometryOS
+_XPLMSetMenuItemName _XPLMSetWindowGeometry _XPLMSetWindowGeometryOS
 _XPLMSetWindowGeometryVR _XPLMSetWindowIsVisible _XPLMSetWindowPositioningMode
 _XPLMSetWindowResizingLimits _XPLMSetWindowTitle _XPLMSpeakString _XPLMTakeKeyboardFocus
 _XPLMUnloadObject _XPLMUnregisterCommandHandler _XPLMUnregisterDataAccessor
 _XPLMUnregisterFlightLoopCallback _XPLMUnregisterKeySniffer _XPLMWindowIsInVR _XPLMWindowIsPoppedOut
 _XPLMWorldToLocal
-[XPWidgets]
-_XPCreateWidget _XPDestroyWidget _XPGetWidgetGeometry _XPGetWidgetUnderlyingWindow
-_XPSetWidgetProperty _XPShowWidget
 [libSystem]
 _CCRandomGenerateBytes __DefaultRuneLocale __Unwind_Resume ___assert_rtn ___cxa_atexit
 ___darwin_check_fd_set_overflow ___error ___exp10f ___maskrune ___memcpy_chk ___memmove_chk
@@ -540,14 +508,12 @@ __ZNSt3__115basic_stringbufIcNS_11char_traitsIcEENS_9allocatorIcEEE3strERKNS_12b
 }
 # END FROZEN ALLOWLISTS
 
-
 MAC_INSTALL_NAMES = {
     "@executable_path/../../../Resources/plugins/XPLM.framework/XPLM": "XPLM",
-    "@executable_path/../../../Resources/plugins/XPWidgets.framework/XPWidgets": "XPWidgets",
     "/usr/lib/libc++.1.dylib": "libc++",
     "/usr/lib/libSystem.B.dylib": "libSystem",
     **{f"/System/Library/Frameworks/{name}.framework/Versions/A/{name}": name
-       for name in ("OpenGL", "IOSurface", "Cocoa", "AudioUnit", "CoreAudio",
+       for name in ("IOSurface", "Cocoa", "AudioUnit", "CoreAudio",
                     "SystemConfiguration", "CoreFoundation", "AudioToolbox",
                     "ApplicationServices", "CoreServices")},
 }
@@ -559,20 +525,16 @@ PRIVATE_PREFIXES = ("bpb_", "bp_", "lacf_", "acfutils_", "avl_", "list_",
 PRIVATE_NAMES = frozenset(("log_impl", "log_impl_v", "log_init", "log_fini",
                            "mkpathname", "strsplit", "free_strlist"))
 
-
 class ContractError(ValueError):
     pass
-
 
 def need(condition, message):
     if not condition:
         raise ContractError(message)
 
-
 def subset(actual, allowed, label):
     extra = actual - allowed
     need(not extra, f"{label}: unexpected " + ", ".join(map(str, sorted(extra))))
-
 
 def private_imports(names, label, mac=False):
     for name in sorted(names):
@@ -581,23 +543,19 @@ def private_imports(names, label, mac=False):
         need(not (bare.startswith(PRIVATE_PREFIXES) or bare in PRIVATE_NAMES),
              f"{label}: unresolved private symbol {name}")
 
-
 def extent(data, offset, size, label):
     need(0 <= offset <= len(data) and 0 <= size <= len(data) - offset,
          f"truncated or invalid {label}")
 
-
 def unpack(data, fmt, offset, label):
     extent(data, offset, struct.calcsize(fmt), label)
     return struct.unpack_from(fmt, data, offset)
-
 
 def cstring(data, offset, limit, label):
     need(0 <= offset < limit <= len(data), f"invalid {label} string offset")
     end = data.find(b"\0", offset, limit)
     need(end > offset, f"unterminated or empty {label} string")
     return data[offset:end].decode("ascii")
-
 
 def check_linux(data):
     ident, kind, machine, version, entry, phoff, shoff, _, ehsize, phentsize, phnum, \
@@ -680,9 +638,8 @@ def check_linux(data):
     private_imports(imports, "Linux")
     subset(imports, LINUX_UNDEFINED, "Linux dynamic undefined symbol")
     need(ENTRYPOINTS <= exports, f"Linux missing XPlugin exports: {sorted(ENTRYPOINTS - exports)}")
-    need({"XPLMFindDataRef", "XPCreateWidget"} <= imports, "missing Linux SDK host imports")
+    need({"XPLMFindDataRef", "XPLMFindSymbol"} <= imports, "missing Linux SDK host imports")
     print(f"Linux ELF64 x86-64: {len(imports)}/{len(LINUX_UNDEFINED)} allowed undefined names, no DT_NEEDED, five entrypoints")
-
 
 def check_windows(data):
     need(data.startswith(b"MZ"), "expected Windows PE DLL")
@@ -771,11 +728,10 @@ def check_windows(data):
         imports[dll] = nameset
     else:
         raise ContractError("unterminated PE import descriptor table")
-    need({"xplm_64.dll", "xpwidgets_64.dll"} <= imports.keys(), "missing PE SDK DLLs")
+    need("xplm_64.dll" in imports, "missing PE SDK DLLs")
     need("XPLMFindDataRef" in imports["xplm_64.dll"] and
-         "XPCreateWidget" in imports["xpwidgets_64.dll"], "missing PE SDK host imports")
+         "XPLMFindSymbol" in imports["xplm_64.dll"], "missing PE SDK host imports")
     print(f"Windows PE32+ x86-64: {len(imports)} allowed DLLs, {sum(map(len, imports.values()))} allowed imports, five entrypoints")
-
 
 def native(*cmd):
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -785,10 +741,8 @@ def native(*cmd):
     need(result.stdout.strip(), f"empty output from {cmd[0]}")
     return result.stdout
 
-
 def pairs(groups):
     return {(owner, name) for owner, names in groups.items() for name in names}
-
 
 def check_mac(path):
     artifact = str(path)
@@ -818,7 +772,7 @@ def check_mac(path):
                                      "LC_LOAD_UPWARD_DYLIB", "LC_RPATH", "LC_DYLD_ENVIRONMENT",
                                      "LC_ID_DYLIB", "LC_LOAD_DYLINKER"),
                      f"{arch}: forbidden Mach-O load command {command}")
-        need({"XPLM", "XPWidgets", "libSystem", "libc++"} <= owners,
+        need({"XPLM", "libSystem", "libc++"} <= owners,
              f"{arch}: missing SDK/system dylibs")
         allowed = pairs(MAC_COMMON) | pairs(MAC_ARCH[arch]) | MAC_ADDITIONS
         # nlist undefined names/ordinals and actual dyld bindings are distinct
@@ -854,10 +808,9 @@ def check_mac(path):
                   for match in [re.fullmatch(r"\s*0x[0-9A-Fa-f]+\s+(\S+)\s*", line)] if match}
         required = {"_" + name for name in ENTRYPOINTS}
         need(required <= direct, f"{arch}: missing direct XPlugin exports: {sorted(required - direct)}")
-        need({("XPLM", "_XPLMFindDataRef"), ("XPWidgets", "_XPCreateWidget")} <= bindings,
+        need({("XPLM", "_XPLMFindDataRef"), ("XPLM", "_XPLMFindSymbol")} <= bindings,
              f"{arch}: missing actual SDK host bindings")
         print(f"macOS {arch} bundle: {len(owners)} allowed dylibs, {len(undefined)} allowed undefined names, {len(bindings)} allowed loader bindings, five entrypoints")
-
 
 def check(platform, artifact):
     need(artifact.is_file() and artifact.stat().st_size > 0, f"missing or empty artifact: {artifact}")
@@ -866,7 +819,6 @@ def check(platform, artifact):
     else:
         data = artifact.read_bytes()
         (check_linux if platform == "linux-64" else check_windows)(data)
-
 
 def corrupt_macho_export(image, slice_offset, slice_size, symbol):
     """Rename one real dyld export-trie edge, without touching nlist symbols."""
@@ -926,7 +878,6 @@ def corrupt_macho_export(image, slice_offset, slice_size, symbol):
                 match = (start + child, remaining[len(edge):], stop)
         need(match is not None, f"missing export-trie symbol {symbol!r}")
         node, remaining, edge_end = match
-
 
 def self_test(platform, artifact):
     """Negative controls on copies, never the canonical or staged artifact."""
@@ -1017,7 +968,6 @@ def self_test(platform, artifact):
             rejects("unknown Mach-O dylib path", "unexpected dylib", check_data,
                     rename(original, install, b"!" + install[1:]))
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=tuple(BASELINE_SHA256))
@@ -1025,10 +975,10 @@ def main():
     parser.add_argument("--self-test", action="store_true", help="also reject controlled corruptions of this XPL")
     args = parser.parse_args()
     try:
-        need(len(LINUX_UNDEFINED) == 621 and hashlib.sha256(
+        need(len(LINUX_UNDEFINED) == 562 and hashlib.sha256(
             ("\n".join(sorted(LINUX_UNDEFINED)) + "\n").encode("ascii")
         ).hexdigest() == LINUX_UNDEFINED_SHA256, "frozen Linux allowlist digest mismatch")
-        need(sum(map(len, WIN_IMPORTS.values())) == 559 and len(pairs(MAC_COMMON)) == 607 and
+        need(sum(map(len, WIN_IMPORTS.values())) == 501 and len(pairs(MAC_COMMON)) == 546 and
              len(pairs(MAC_ARCH["x86_64"])) == 53 and len(pairs(MAC_ARCH["arm64"])) == 13,
              "frozen DLL/Mach-O allowlist size mismatch")
         check(args.platform, args.artifact.resolve())
@@ -1039,7 +989,6 @@ def main():
         return 1
     print(f"BPB link contract OK: {args.platform} {args.artifact} (P0 SHA-256 {BASELINE_SHA256[args.platform]})")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

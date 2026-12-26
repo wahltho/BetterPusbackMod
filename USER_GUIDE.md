@@ -1,7 +1,7 @@
 # BetterPushback User Guide
 
 BetterPushback provides a pilot-guided pushback and towing workflow for
-X-Plane 11 and 12. The Ground Operations window follows the tug from dispatch
+X-Plane 12.4.4r2 or newer. The Ground Operations window follows the tug from dispatch
 through connection, pushback, disconnect, and final clearance while preserving
 BetterPushback's established route planning and steering behavior.
 
@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.21`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.22`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -22,6 +22,10 @@ before replacing this fork with an upstream package.
 The tracked `VERSION` file supplies both the binary identity and package name.
 Advance its numeric prefix only after reviewing a new upstream release;
 increment the `wahltho` revision for subsequent fork releases.
+
+Revision 22 uses native panel graphics throughout the plugin. It requires
+XPLM 440 or newer and all eight panel functions. It does not use OpenGL,
+GLEW or XPWidgets. Earlier X-Plane versions cannot load this fork.
 
 Revision 2 corrects the terrain-height projection of recalled geographic routes.
 A conversion failure rejects the recalled route rather than loading a partial
@@ -436,7 +440,7 @@ not promises for the current release:
   explicit overrides, English fallback, and locale-specific short rail labels;
 - optional SDK 4.4 native ImGui rendering with an earlier-runtime fallback;
 - a separately scoped projected-ImGui planner overlay prototype;
-- broader Windows, macOS/Metal, Linux, X-Plane 11/12, multi-display, scaling,
+- broader Windows, macOS/Metal, Linux, X-Plane 12.4.4r2 and later, multi-display, scaling,
   VR, and long-session validation;
 - additional accessibility, recovery, and tug-driver presentation refinements
   supported by measurable acceptance criteria.

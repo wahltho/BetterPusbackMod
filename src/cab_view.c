@@ -23,13 +23,12 @@
 #include <XPLMScenery.h>
 #include <XPLMUtilities.h>
 
-#include <XPStandardWidgets.h>
 
 #include "support/base.h"
 #include "support/dataref.h"
 #include "support/math_support.h"
 #include "support/translate.h"
-#include "support/widget.h"
+#include "bp_panel.h"
 #include "support/clock.h"
 
 #include "cfg.h"
@@ -62,7 +61,7 @@ static vect2_t	d_orient = ZERO_VECT2;
 static double	zoom = 1.0;
 static XPLMWindowID win = NULL;
 static uint64_t hintbar_start = 0;
-static XPWidgetID hintbar = NULL;
+static bool_t hintbar;
 static dr_t cab_pos_dr;
 static dr_t view_is_external_dr;
 
@@ -127,10 +126,8 @@ cab_view_init(void)
 void
 cab_view_fini(void)
 {
-	if (win != NULL) {
-		XPLMDestroyWindow(win);
-		win = NULL;
-	}
+    if (win != NULL || tug_cam_started)
+        cab_view_stop();
 }
 
 bool_t
@@ -205,12 +202,20 @@ win_draw(XPLMWindowID inWindowID, void *inRefcon)
 
 	UNUSED(inWindowID);
 	UNUSED(inRefcon);
-	XPLMSetWindowGeometry(win, monitor_def.x_origin, monitor_def.h, monitor_def.w, monitor_def.y_origin);
+	XPLMSetWindowGeometry(win, monitor_def.x_origin,
+        monitor_def.y_origin + monitor_def.h, monitor_def.x_origin + monitor_def.w,
+        monitor_def.y_origin);
 
-	if (hintbar != NULL && microclock() - hintbar_start > HINTBAR_TIMEOUT) {
-		XPDestroyWidget(hintbar, 1);
-		hintbar = NULL;
-	}
+    if (hintbar && microclock() - hintbar_start > HINTBAR_TIMEOUT)
+        hintbar = B_FALSE;
+    if (hintbar && bp_panel_begin(inWindowID)) {
+        const char *str = _("Left mouse button to reorient view");
+        const int w = bp_panel_hint_width(str);
+        bp_panel_hint(monitor_def.x_origin + (monitor_def.w - w) / 2,
+            monitor_def.y_origin + monitor_def.h - HINTBAR_HEIGHT * 4,
+            HINTBAR_HEIGHT, str);
+        bp_panel_end();
+    }
 
 	if ( bp_ls.tug->pos.spd > 0.1 ) {
 		if  ( (d_orient.x > 90 ) && ( d_orient.x < 270 ) ) {
@@ -320,16 +325,6 @@ cab_view_start(void)
 		return (B_FALSE);
 
 	fdr_find(&cab_pos_dr, "bp/anim/cab_position");
-	/*
-	 * To avoid aircraft parts clipping over scenery, we need to first
-	 * shift the view to an external one, before controlling the camera.
-	 */
-	eye_track_debut(); 
-	XPLMCommandOnce(XPLMFindCommand("sim/view/circle"));
-
-	XPLMControlCamera(xplm_ControlCameraUntilViewChanges, cam_ctl, NULL);
-	tug_cam_started = B_TRUE;
-
 	initMonitorOrigin();
 	if (win == NULL) {
 		XPLMCreateWindow_t win_ops = {
@@ -346,9 +341,20 @@ cab_view_start(void)
 		win_ops.right = monitor_def.x_origin + monitor_def.w;
 		win_ops.bottom = monitor_def.y_origin;
 		win_ops.top = monitor_def.y_origin + monitor_def.h;
-		win = XPLMCreateWindowEx(&win_ops);
+		win = bp_panel_create_window(&win_ops);
 	}
-	ASSERT(win != NULL);
+	if (!win)
+		return (B_FALSE);
+	/*
+	 * To avoid aircraft parts clipping over scenery, we need to first
+	 * shift the view to an external one, before controlling the camera.
+	 */
+	eye_track_debut();
+	XPLMCommandOnce(XPLMFindCommand("sim/view/circle"));
+
+	XPLMControlCamera(xplm_ControlCameraUntilViewChanges, cam_ctl, NULL);
+	tug_cam_started = B_TRUE;
+
 	XPLMBringWindowToFront(win);
 
 	/*
@@ -356,25 +362,8 @@ cab_view_start(void)
 	 * reorient the view, display a short message for 5 seconds to let
 	 * the user know of this difference.
 	 */
-	if (hintbar == NULL) {
-		const char *str = _("Left mouse button to reorient view");
-		int w = XPLMMeasureString(xplmFont_Proportional,
-		    str, strlen(str));
-		XPWidgetID caption;
-
-		hintbar = create_widget_rel((monitor_def.w - w) / 2 - 10,
-		     HINTBAR_HEIGHT * 3, B_FALSE, w + 20,
-		    HINTBAR_HEIGHT, 0, "", 1, NULL, xpWidgetClass_MainWindow);
-		XPSetWidgetProperty(hintbar, xpProperty_MainWindowType,
-		    xpMainWindowStyle_Translucent);
-
-		caption = create_widget_rel(10, 0, B_FALSE, w, HINTBAR_HEIGHT,
-		    1, str, 0, hintbar, xpWidgetClass_Caption);
-		XPSetWidgetProperty(caption, xpProperty_CaptionLit, 1);
-
-		XPShowWidget(hintbar);
-		hintbar_start = microclock();
-	}
+	hintbar = B_TRUE;
+	hintbar_start = microclock();
 
 	for (int i = 0; view_cmds[i].name != NULL; i++) {
 		if (view_cmds[i].cmd == NULL) {
@@ -396,10 +385,7 @@ cab_view_stop(void)
 		XPLMDestroyWindow(win);
 		win = NULL;
 	}
-	if (hintbar != NULL) {
-		XPDestroyWidget(hintbar, 1);
-		hintbar = NULL;
-	}
+	hintbar = B_FALSE;
 
 	for (int i = 0; view_cmds[i].name != NULL; i++) {
 		if (view_cmds[i].cmd != NULL) {

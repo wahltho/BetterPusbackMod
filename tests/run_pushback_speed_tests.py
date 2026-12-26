@@ -15,6 +15,7 @@ from route_projection_source import without_route_projection
 from route_feasibility_source import without_route_feasibility
 from towbar_source import without_towbar
 from p5_product_projection import reverse_p5
+from native_panel_source import without_native_panel
 
 repo = Path(__file__).resolve().parents[1]
 deps = Path(os.environ.get("BPB_DEPS_ROOT", Path.home() / "dev/BPB/deps"))
@@ -64,6 +65,8 @@ def source(file, ref=None, traced=False, historical=False):
         text = (repo / "src" / file).read_text()
         if historical:
             text = reverse_p5(file, text)
+        else:
+            text = without_native_panel(file, text)
         text = without_towbar(without_route_feasibility(file, text))
         return text if traced else without_trace(text)
     return subprocess.check_output(["git", "show", f"{ref}:src/{file}"],

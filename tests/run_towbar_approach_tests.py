@@ -41,7 +41,8 @@ for name in ("towbar_short_approach", "pb_step_waiting_for_pbrake", "pb_step_gra
         actual = actual.replace(reset, "")
     assert actual == fixture.function(old, name), name
 for path in ("src/driving.c", "src/tug.c"):
-    assert (repo / path).read_bytes() == subprocess.check_output(
+    from native_panel_source import without_native_panel
+    assert without_native_panel(path, (repo / path).read_text()).encode() == subprocess.check_output(
         ["git", "show", "e9c9f1b:" + path], cwd=repo), path
 
 with tempfile.TemporaryDirectory(prefix="bpb-approach-") as temp:

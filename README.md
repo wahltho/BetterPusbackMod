@@ -1,6 +1,16 @@
-# About BetterPushback Mod X-Plane 11/12
+# About BetterPushback Mod
 
-This is a pushback plugin for the X-Plane 11/12 flight simulator.
+This fork uses X-Plane native panel graphics exclusively. Its minimum is
+**X-Plane 12.4.4r2** (XPLMGetVersions: 12440, internal version: 124419).
+Later builds and versions are accepted when they provide XPLM 440 or newer
+and all eight native panel functions. Older hosts or missing version data
+fail initialization before any window or command is created.
+There is no OpenGL, GLEW or XPWidgets fallback. This requirement applies to
+this fork, not to the upstream binaries linked below.
+
+The planner, Classic controls, cab hints, Ground Operations and Preferences
+use the same native renderer. See [native graphics](src/ImgWindow/README.native.md)
+for standalone tests, the SDK contract and dependency provenance.
 It provides an overhead view to plan a pushback route and
 accomplishes a fully automated "hands-off" pushback, letting the user
 focus on aircraft startup and other pilot duties during pushback. It can

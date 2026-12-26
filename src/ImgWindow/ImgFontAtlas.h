@@ -35,16 +35,8 @@
 #ifndef IMGFONTATLAS_H
 #define IMGFONTATLAS_H
 
-#include "SystemGL.h"
 #include <imgui.h>
 
-/** Construct an empty font atlas we can use later
- *
- * This also assigns the texture name which is necessary as, again, must be done
- * in an x-plane compatible manner.
- *
- * @return an empty font atlas ready to be initialised.
- */
 class ImgFontAtlas {
 public:
     ImgFontAtlas();
@@ -75,18 +67,8 @@ public:
                                                  const ImFontConfig *font_cfg = NULL,
                                                  const unsigned short *glyph_ranges = NULL);              // 'compressed_font_data_base85' still owned by caller. Compress with binary_to_compressed_c.cpp with -base85 parameter.
 
-    /** bindTexture creates and binds the font texture to OpenGL, ready for use.
-     *
-     * This should be called after all fonts are loaded, before any rendering occurs!
-     */
-    virtual void bindTexture();
-
     ImFontAtlas *getAtlas();
-protected:
-    //ImFontAtlas *mOurAtlas;
-    bool        mTextureBound;
-    int         mGLTextureNum;
-    public:
+private:
     ImFontAtlas *mOurAtlas;
 };
 

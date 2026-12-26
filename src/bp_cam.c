@@ -47,7 +47,7 @@
 #include "support/dataref.h"
 #include "support/geom.h"
 #include "support/fs.h"
-#include "support/glew.h"
+#include "bp_projection.h"
 #include "support/translate.h"
 #include "support/math_support.h"
 #include "support/list.h"
@@ -252,12 +252,10 @@ static struct
     uint64_t end;
     int width;
     int height;
-    GLuint texture;
+    bp_panel_texture_t texture;
     uint8_t *bytes;
 } bottom_msg = {NULL, 0, 0, 0, 0, 0, NULL};
 
-static FT_Library ft;
-static FT_Face face;
 
 static struct
 {
@@ -360,12 +358,12 @@ load_icon(button_t *btn)
     for (int i = 0; i < btn->h; i++)
         memcpy(&btn->tex_data[i * rowbytes], rowp[i], rowbytes);
 
-    glGenTextures(1, &btn->tex);
-    glBindTexture(GL_TEXTURE_2D, btn->tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, btn->w, btn->h, 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, btn->tex_data);
+    btn->tex = bp_panel_upload(btn->tex_data, btn->w, btn->h);
+    if (!btn->tex) {
+        free(btn->tex_data);
+        btn->tex_data = NULL;
+        res = B_FALSE;
+    }
 
 out:
     if (pngp != NULL)
@@ -387,7 +385,7 @@ void unload_icon(button_t *btn)
 {
     if (btn->tex != 0)
     {
-        glDeleteTextures(1, &btn->tex);
+        bp_panel_release(btn->tex);
         btn->tex = 0;
     }
     if (btn->tex_data != NULL)
@@ -681,438 +679,27 @@ cam_ctl(XPLMCameraPosition_t *pos, int losing_control, void *refcon)
     return (1);
 }
 
-#if 0
-/* Retained for reference only; live and preview steering use legacy paths. */
-static double
-planner_tail_arm(void)
+static bp_projection_t projection;
+
+static void
+draw_world_line(vect3_t a, vect3_t b, float width, uint32_t color)
 {
-    double aft_y = -HUGE_VAL;
-
-    if (bp_ls.outline != NULL) {
-        for (size_t i = 0; i < bp_ls.outline->num_pts; i++) {
-            vect2_t point = bp_ls.outline->pts[i];
-
-            if (!IS_NULL_VECT(point) && isfinite(point.y))
-                aft_y = MAX(aft_y, point.y);
-        }
-        if (isfinite(aft_y) && aft_y > bp.acf.main_z)
-            return (aft_y - bp.acf.main_z);
-        if (bp_ls.outline->length > 0)
-            return (MAX(bp_ls.outline->length * 0.4,
-                bp.veh.wheelbase / 2));
-    }
-
-    return (MAX(bp.veh.wheelbase, 1));
-}
-
-static double
-planner_deadband(double value, double deadband)
-{
-    if (fabs(value) <= deadband)
-        return (0);
-    return (value - copysign(deadband, value));
-}
-
-static const seg_t *
-planner_tail_target(const list_t *segs, const seg_t *current)
-{
-    const seg_t *target = current;
-
-    if (current->type == SEG_TYPE_STRAIGHT)
-        return (current);
-
-    for (const seg_t *candidate = current; candidate != NULL;
-        candidate = list_next(segs, candidate)) {
-        target = candidate;
-        if (candidate->user_placed)
-            break;
-    }
-    return (target);
-}
-
-/* Mirrors automatic_steer_target without touching live pushback state. */
-static double
-planner_steer_target(const list_t *segs, const seg_t *seg,
-    const vehicle_t *veh, const vehicle_pos_t *pose, double route_steer,
-    double tail_arm, planner_prediction_state_t *state)
-{
-    const seg_t *control_target = planner_tail_target(segs, seg);
-    double signed_turn = 0, total_distance = 0, direction = 0;
-    double profile_target = 0, capture_fraction = 1;
-    double cross_track, along_remaining, heading_error, feedback;
-    double path_weight, path_correction;
-    vect2_t aircraft_dir = hdg2dir(pose->hdg);
-    vect2_t target_dir = hdg2dir(control_target->end_hdg);
-    vect2_t target_right = vect2_norm(target_dir, B_TRUE);
-    vect2_t travel_dir = (control_target->backward ?
-        vect2_neg(target_dir) : target_dir);
-    vect2_t tail_pos = vect2_add(pose->pos,
-        vect2_scmul(aircraft_dir, -tail_arm));
-    vect2_t target_tail_pos = vect2_add(control_target->end_pos,
-        vect2_scmul(target_dir, -tail_arm));
-
-    if (seg->type == SEG_TYPE_TURN) {
-        signed_turn = rel_hdg(seg->start_hdg, seg->end_hdg);
-        total_distance = DEG2RAD(fabs(signed_turn)) * seg->turn.r;
-        if (!state->turn_active ||
-            fabs(rel_hdg(state->turn_end_hdg, seg->end_hdg)) > 1e-6) {
-            state->turn_active = B_TRUE;
-            state->turn_distance = 0;
-            state->turn_end_hdg = seg->end_hdg;
-        }
-        state->turn_distance = MIN(state->turn_distance +
-            fabs(pose->spd) * PREDICTION_DT, total_distance);
-        direction = (signed_turn >= 0 ? 1 : -1) *
-            (seg->backward ? -1 : 1);
-        profile_target = vehicle_turn_profile_steer(veh->wheelbase,
-            seg->turn.r, total_distance, state->turn_distance,
-            TURN_PROFILE_TRANSITION_DIST, direction, veh->max_steer);
-        capture_fraction = (total_distance > 0 ?
-            2 * (state->turn_distance / total_distance - 0.5) : 1);
-        capture_fraction = MIN(MAX(capture_fraction, 0), 1);
-    } else {
-        state->turn_active = B_FALSE;
-        state->turn_distance = 0;
-    }
-
-    cross_track = vect2_dotprod(vect2_sub(tail_pos, target_tail_pos),
-        target_right);
-    along_remaining = vect2_dotprod(vect2_sub(target_tail_pos, tail_pos),
-        travel_dir);
-    heading_error = rel_hdg(pose->hdg, control_target->end_hdg);
-    feedback = vehicle_tail_steer_correction(
-        planner_deadband(cross_track, TAIL_CROSS_TRACK_DEADBAND),
-        planner_deadband(heading_error, TAIL_HEADING_DEADBAND),
-        capture_fraction, TAIL_CROSS_TRACK_GAIN, TAIL_HEADING_GAIN,
-        TAIL_MAX_STEER_CORRECTION, seg->backward);
-    path_weight = vehicle_path_terminal_weight(along_remaining,
-        ROUTE_PATH_TERMINAL_FADE_DIST, list_next(segs, seg) == NULL);
-    path_correction = vehicle_path_steer_correction(route_steer,
-        profile_target, ROUTE_PATH_STEER_DEADBAND,
-        ROUTE_PATH_MAX_CORRECTION, path_weight);
-
-    return (MIN(MAX(profile_target + path_correction + feedback,
-        -veh->max_steer), veh->max_steer));
+    bp_screen_point_t start, end;
+    if (bp_project_line(&projection,
+        bp_clip_point(&projection, a.x, a.y, a.z),
+        bp_clip_point(&projection, b.x, b.y, b.z), &start, &end))
+        bp_panel_line(start.x, start.y, end.x, end.y, width, color);
 }
 
 static void
-planner_copy_segments(const list_t *source, list_t *destination)
+draw_wheel(const bp_clip_point_t corners[4], uint32_t color)
 {
-    for (const seg_t *seg = list_head(source); seg != NULL;
-        seg = list_next(source, seg)) {
-        seg_t *copy = safe_calloc(1, sizeof(*copy));
-
-        *copy = *seg;
-        memset(&copy->node, 0, sizeof(copy->node));
-        list_insert_tail(destination, copy);
-    }
+    bp_screen_point_t points[10];
+    const int count = bp_project_quad(&projection, corners, points);
+    for (int i = 2; i < count; i++)
+        bp_panel_triangle(points[0].x, points[0].y, points[i-1].x,
+            points[i-1].y, points[i].x, points[i].y, color);
 }
-
-static void
-planner_path_append(const vehicle_pos_t *pose)
-{
-    if (planner_path_count >= MAX_PREDICTION_POINTS)
-        return;
-    planner_path[planner_path_count++] = (planner_path_point_t) {
-        pose->pos, pose->hdg
-    };
-}
-
-/*
- * Simulate the planned route through the same steering target and rate limits
- * used during pushback. The controller pose is the aircraft main-gear point;
- * drawing converts each sampled pose to the corresponding nosewheel point.
- */
-static bool_t
-planner_build_controller_path(void)
-{
-    list_t work;
-    vehicle_t veh = bp.veh;
-    vehicle_pos_t pose;
-    planner_prediction_state_t state = {0};
-    seg_t *seg;
-    double last_mis_hdg = 0, sample_distance = 0;
-    double tail_arm = planner_tail_arm();
-    bool_t complete = B_FALSE;
-
-    planner_path_count = 0;
-    list_create(&work, sizeof(seg_t), offsetof(seg_t, node));
-    planner_copy_segments(&bp.segs, &work);
-    planner_copy_segments(&pred_segs, &work);
-    seg = list_head(&work);
-    if (seg == NULL) {
-        list_destroy(&work);
-        return (B_FALSE);
-    }
-
-    veh.fixed_z_off = 0;
-    veh.use_rear_pos = B_FALSE;
-    pose = (vehicle_pos_t) {seg->start_pos, seg->start_hdg, 0};
-    planner_path_append(&pose);
-
-    for (unsigned step = 0; step < MAX_PREDICTION_STEPS; step++) {
-        double route_steer, target_speed, target_steer;
-        double next_speed, next_steer, distance;
-        bool_t decelerating = B_FALSE;
-
-        seg = list_head(&work);
-        if (seg == NULL) {
-            complete = B_TRUE;
-            break;
-        }
-        if (!drive_segs(&pose, &veh, &work, &last_mis_hdg,
-            PREDICTION_DT, &route_steer, &target_speed, &decelerating))
-            continue;
-
-        target_steer = planner_steer_target(&work, seg, &veh, &pose,
-            route_steer, tail_arm, &state);
-        next_steer = vehicle_steering_step(state.steer, target_steer,
-            TURN_PROFILE_STEER_RATE, PREDICTION_DT);
-        next_speed = vehicle_speed_step(pose.spd, target_speed,
-            veh.max_accel, veh.max_decel, PREDICTION_DT);
-        distance = (pose.spd + next_speed) / 2 * PREDICTION_DT;
-        vehicle_bicycle_step(veh.wheelbase,
-            (pose.spd + next_speed) / 2,
-            (state.steer + next_steer) / 2, PREDICTION_DT,
-            &pose.pos.x, &pose.pos.y, &pose.hdg);
-        pose.spd = next_speed;
-        state.steer = next_steer;
-        sample_distance += fabs(distance);
-        if (sample_distance >= PREDICTION_SAMPLE_DISTANCE) {
-            planner_path_append(&pose);
-            sample_distance = 0;
-        }
-        if (planner_path_count >= MAX_PREDICTION_POINTS)
-            break;
-    }
-
-    if (planner_path_count < MAX_PREDICTION_POINTS)
-        planner_path_append(&pose);
-    while ((seg = list_remove_head(&work)) != NULL)
-        free(seg);
-    list_destroy(&work);
-
-    return (complete && planner_path_count > 1);
-}
-
-static bool_t
-planner_draw_danger_zone_geometry(void)
-{
-    const double radius = bp_ls.outline->semispan;
-
-    glBegin(GL_QUADS);
-    for (size_t i = 1; i < planner_path_count; i++) {
-        vect2_t p1 = planner_path[i - 1].pos;
-        vect2_t p2 = planner_path[i].pos;
-        vect2_t tangent = vect2_sub(p2, p1);
-        double length = vect2_abs(tangent);
-        vect2_t normal;
-
-        if (length < 1e-6)
-            continue;
-        normal = VECT2(-tangent.y / length * radius,
-            tangent.x / length * radius);
-        glVertex3f(p1.x + normal.x, planner_path_height[i - 1],
-            -(p1.y + normal.y));
-        glVertex3f(p1.x - normal.x, planner_path_height[i - 1],
-            -(p1.y - normal.y));
-        glVertex3f(p2.x - normal.x, planner_path_height[i],
-            -(p2.y - normal.y));
-        glVertex3f(p2.x + normal.x, planner_path_height[i],
-            -(p2.y + normal.y));
-    }
-    glEnd();
-
-    /* Round joins union neighboring segment rectangles into one smooth band. */
-    glBegin(GL_TRIANGLES);
-    for (size_t i = 1; i + 1 < planner_path_count; i++) {
-        vect2_t center = planner_path[i].pos;
-        vect2_t incoming = vect2_sub(center, planner_path[i - 1].pos);
-        vect2_t outgoing = vect2_sub(planner_path[i + 1].pos, center);
-        double incoming_len = vect2_abs(incoming);
-        double outgoing_len = vect2_abs(outgoing);
-        double turn_sine;
-
-        if (incoming_len < 1e-6 || outgoing_len < 1e-6)
-            continue;
-        turn_sine = (incoming.x * outgoing.y - incoming.y * outgoing.x) /
-            (incoming_len * outgoing_len);
-        if (fabs(turn_sine) < 0.001)
-            continue;
-
-        for (unsigned j = 0; j < DANGER_ZONE_CIRCLE_SEGMENTS; j++) {
-            double a1 = 2 * M_PI * j / DANGER_ZONE_CIRCLE_SEGMENTS;
-            double a2 = 2 * M_PI * (j + 1) /
-                DANGER_ZONE_CIRCLE_SEGMENTS;
-
-            glVertex3f(center.x, planner_path_height[i], -center.y);
-            glVertex3f(center.x + cos(a1) * radius,
-                planner_path_height[i], -(center.y + sin(a1) * radius));
-            glVertex3f(center.x + cos(a2) * radius,
-                planner_path_height[i], -(center.y + sin(a2) * radius));
-        }
-    }
-    glEnd();
-    return (B_TRUE);
-}
-
-static bool_t
-planner_draw_danger_zone(void)
-{
-    GLint stencil_bits = 0;
-
-    glGetIntegerv(GL_STENCIL_BITS, &stencil_bits);
-    if (stencil_bits <= 0)
-        return (B_FALSE);
-
-    /*
-     * First build the union in the stencil buffer. The color pass clears a
-     * stencil pixel as it shades it, so overlapping rectangles and round
-     * joins can never accumulate alpha or expose their individual triangles.
-     */
-    glPushAttrib(GL_ALL_ATTRIB_BITS);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_TEXTURE_2D);
-    glDisable(GL_ALPHA_TEST);
-    glEnable(GL_STENCIL_TEST);
-    glStencilMask(0xff);
-    glClearStencil(0);
-    glClear(GL_STENCIL_BUFFER_BIT);
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    glStencilFunc(GL_ALWAYS, 1, 0xff);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-    planner_draw_danger_zone_geometry();
-
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glStencilFunc(GL_EQUAL, 1, 0xff);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_ZERO);
-    glColor4f(1, 0.05, 1, 0.22);
-    planner_draw_danger_zone_geometry();
-
-    glClear(GL_STENCIL_BUFFER_BIT);
-    glPopAttrib();
-    return (B_TRUE);
-}
-
-static bool_t
-planner_build_terrain_heights(uint64_t *probe_count)
-{
-    XPLMProbeRef probe;
-
-    ASSERT(probe_count != NULL);
-    *probe_count = 0;
-    probe = XPLMCreateProbe(xplm_ProbeY);
-    if (probe == NULL)
-        return (B_FALSE);
-    for (size_t i = 0; i < planner_path_count; i++) {
-        XPLMProbeInfo_t info = {.structSize = sizeof(info)};
-
-        (*probe_count)++;
-        if (XPLMProbeTerrainXYZ(probe, planner_path[i].pos.x, 0,
-            -planner_path[i].pos.y,
-            &info) == xplm_ProbeHitTerrain) {
-            planner_path_height[i] = info.locationY + 0.05f;
-        } else if (i > 0) {
-            planner_path_height[i] = planner_path_height[i - 1];
-        } else {
-            XPLMDestroyProbe(probe);
-            return (B_FALSE);
-        }
-    }
-    XPLMDestroyProbe(probe);
-    return (B_TRUE);
-}
-
-static bool_t
-draw_controller_path(void)
-{
-    uint64_t signature, build_start, build_us, terrain_probes = 0;
-
-    if (bp_ls.outline == NULL)
-        return (B_FALSE);
-
-    signature = planner_prediction_signature();
-    planner_cache_observe(&planner_path_cache, signature);
-    if (planner_cache_needs_rebuild(&planner_path_cache)) {
-        bool_t success;
-
-        build_start = microclock();
-        success = planner_build_controller_path();
-        if (success)
-            success = planner_build_terrain_heights(&terrain_probes);
-        build_us = microclock() - build_start;
-        planner_cache_commit(&planner_path_cache, success != B_FALSE,
-            planner_path_count, build_us, terrain_probes);
-
-        if (!success) {
-            if (!planner_prediction_failure_announced &&
-                (list_head(&bp.segs) != NULL ||
-                list_head(&pred_segs) != NULL)) {
-                logMsg(BP_WARN_LOG "Controller-matched planner preview "
-                    "could not complete; cached geometric fallback for "
-                    "route revision %llu",
-                    (unsigned long long)planner_path_cache.revision);
-                planner_prediction_failure_announced = B_TRUE;
-            }
-        } else {
-            planner_prediction_failure_announced = B_FALSE;
-            if (!planner_prediction_announced) {
-                const seg_t *last = list_tail(&pred_segs);
-
-                if (last == NULL)
-                    last = list_tail(&bp.segs);
-                logMsg(BP_INFO_LOG "Controller-matched cached planner "
-                    "preview active (%u path points, endpoint offset "
-                    "%.2f m, first build %.2f ms)",
-                    (unsigned)planner_path_count,
-                    last != NULL ? vect2_dist(
-                    planner_path[planner_path_count - 1].pos,
-                    last->end_pos) : 0, build_us / 1000.0);
-                planner_prediction_announced = B_TRUE;
-            }
-        }
-    } else {
-        planner_cache_note_hit(&planner_path_cache);
-    }
-
-    if (!planner_path_cache.have_result ||
-        !planner_path_cache.result_success)
-        return (B_FALSE);
-
-    if (!planner_draw_danger_zone()) {
-        if (!planner_band_failure_announced) {
-            logMsg(BP_WARN_LOG "Planner danger-zone fill unavailable; "
-                "drawing controller path without the band");
-            planner_band_failure_announced = B_TRUE;
-        }
-    } else {
-        planner_band_failure_announced = B_FALSE;
-    }
-
-    /*
-     * The controller works from the main gear, while the pilot-facing blue
-     * trajectory shows the corresponding nosewheel path. This makes its first
-     * point the published ramp-start anchor without changing steering physics.
-     */
-    XPLMSetGraphicsState(0, 0, 0, 0, 0, 0, 0);
-    glColor3f(0, 0, 1);
-    glLineWidth(3);
-    glBegin(GL_LINE_STRIP);
-    for (size_t i = 0; i < planner_path_count; i++) {
-        vect2_t nosewheel = planner_nosewheel_from_main_gear(
-            planner_path[i].pos, planner_path[i].hdg);
-
-        glVertex3f(nosewheel.x, planner_path_height[i], -nosewheel.y);
-    }
-    glEnd();
-    return (B_TRUE);
-}
-#endif
 
 static void
 draw_segment(const seg_t *seg)
@@ -1150,28 +737,23 @@ draw_segment(const seg_t *seg)
         }
         h2 = info.locationY;
 
-        glColor3f(0, 0, 1);
-        glLineWidth(3);
-        glBegin(GL_LINES);
-        glVertex3f(seg->start_pos.x, h1, -seg->start_pos.y);
-        glVertex3f(seg->end_pos.x, h2, -seg->end_pos.y);
-        glEnd();
+        draw_world_line(VECT3(seg->start_pos.x, h1, -seg->start_pos.y), VECT3(seg->end_pos.x, h2, -seg->end_pos.y), 3,
+                bp_panel_color(0, 0, 1, 1));
 
         wing_l = vect2_rot(wing_off_l, seg->start_hdg);
         wing_r = vect2_rot(wing_off_r, seg->start_hdg);
 
-        glColor3f(1, 0.25, 1);
-        glLineWidth(2);
-        glBegin(GL_LINES);
+        const uint32_t wing_color = bp_panel_color(1, 0.25, 1, 1);
+        vect3_t start;
         p = vect2_add(seg->start_pos, wing_r);
-        glVertex3f(p.x, h1, -p.y);
+        start = VECT3(p.x, h1, -p.y);
         p = vect2_add(seg->end_pos, wing_r);
-        glVertex3f(p.x, h1, -p.y);
+        draw_world_line(start, VECT3(p.x, h1, -p.y), 2, wing_color);
         p = vect2_add(seg->end_pos, wing_l);
-        glVertex3f(p.x, h1, -p.y);
+        start = VECT3(p.x, h1, -p.y);
         p = vect2_add(seg->start_pos, wing_l);
-        glVertex3f(p.x, h1, -p.y);
-        glEnd();
+        draw_world_line(start, VECT3(p.x, h1, -p.y), 2, wing_color);
+
         break;
     }
     case SEG_TYPE_TURN:
@@ -1211,25 +793,20 @@ draw_segment(const seg_t *seg)
                 XPLMDestroyProbe(probe);
                 return;
             }
-            glColor3f(0, 0, 1);
-            glLineWidth(3);
-            glBegin(GL_LINES);
-            glVertex3f(p1.x, info.locationY, -p1.y);
-            glVertex3f(p2.x, info.locationY, -p2.y);
-            glEnd();
+            draw_world_line(VECT3(p1.x, info.locationY, -p1.y), VECT3(p2.x, info.locationY, -p2.y), 3,
+                bp_panel_color(0, 0, 1, 1));
 
-            glColor3f(1, 0.25, 1);
-            glLineWidth(2);
-            glBegin(GL_LINES);
+            const uint32_t wing_color = bp_panel_color(1, 0.25, 1, 1);
+            vect3_t start;
             p = vect2_add(p1, wing1_r);
-            glVertex3f(p.x, info.locationY, -p.y);
+            start = VECT3(p.x, info.locationY, -p.y);
             p = vect2_add(p2, wing2_r);
-            glVertex3f(p.x, info.locationY, -p.y);
+            draw_world_line(start, VECT3(p.x, info.locationY, -p.y), 2, wing_color);
             p = vect2_add(p1, wing1_l);
-            glVertex3f(p.x, info.locationY, -p.y);
+            start = VECT3(p.x, info.locationY, -p.y);
             p = vect2_add(p2, wing2_l);
-            glVertex3f(p.x, info.locationY, -p.y);
-            glEnd();
+            draw_world_line(start, VECT3(p.x, info.locationY, -p.y), 2, wing_color);
+
         }
         break;
     }
@@ -1245,10 +822,9 @@ draw_acf_symbol(vect3_t pos, double hdg, vect3_t color)
     vect3_t p;
     double tire_x[10], tire_z[10], tirrad[10];
 
-    glLineWidth(2);
-    glColor3f(color.x, color.y, color.z);
+    const uint32_t tint = bp_panel_color(color.x, color.y, color.z, 1);
 
-    glBegin(GL_LINES);
+    vect3_t start;
     for (size_t i = 0; i + 1 < bp_ls.outline->num_pts; i++)
     {
         /* skip gaps in outline */
@@ -1259,54 +835,53 @@ draw_acf_symbol(vect3_t pos, double hdg, vect3_t color)
         v = bp_ls.outline->pts[i];
         v = vect2_rot(VECT2(v.x, bp.acf.main_z - v.y), hdg);
         p = vect3_add(pos, VECT3(v.x, 0, v.y));
-        glVertex3f(p.x, p.y, -p.z);
+        start = VECT3(p.x, p.y, -p.z);
 
         v = bp_ls.outline->pts[i + 1];
         v = vect2_rot(VECT2(v.x, bp.acf.main_z - v.y), hdg);
         p = vect3_add(pos, VECT3(v.x, 0, v.y));
-        glVertex3f(p.x, p.y, -p.z);
+        draw_world_line(start, VECT3(p.x, p.y, -p.z), 2, tint);
 
         v = bp_ls.outline->pts[i];
         v = vect2_rot(VECT2(-v.x, bp.acf.main_z - v.y), hdg);
         p = vect3_add(pos, VECT3(v.x, 0, v.y));
-        glVertex3f(p.x, p.y, -p.z);
+        start = VECT3(p.x, p.y, -p.z);
 
         v = bp_ls.outline->pts[i + 1];
         v = vect2_rot(VECT2(-v.x, bp.acf.main_z - v.y), hdg);
         p = vect3_add(pos, VECT3(v.x, 0, v.y));
-        glVertex3f(p.x, p.y, -p.z);
+        draw_world_line(start, VECT3(p.x, p.y, -p.z), 2, tint);
     }
-    glEnd();
 
     dr_getvf(&drs.tire_x, tire_x, 0, 10);
     dr_getvf(&drs.tire_z, tire_z, 0, 10);
     dr_getvf(&drs.tirrad, tirrad, 0, 10);
 
-    glBegin(GL_QUADS);
     for (int i = 0; i < bp.acf.n_gear; i++)
     {
         double tr = tirrad[bp.acf.gear_is[i]];
         vect2_t c;
+        bp_clip_point_t corners[4];
 
         v = VECT2(tire_x[bp.acf.gear_is[i]],
                   bp.acf.main_z - tire_z[bp.acf.gear_is[i]]);
 
         c = vect2_rot(vect2_add(v, VECT2(-tr, -tr)), hdg);
         p = vect3_add(pos, VECT3(c.x, 0, c.y));
-        glVertex3f(p.x, p.y, -p.z);
+        corners[0] = bp_clip_point(&projection, p.x, p.y, -p.z);
         c = vect2_rot(vect2_add(v, VECT2(-tr, tr)), hdg);
         p = vect3_add(pos, VECT3(c.x, 0, c.y));
-        glVertex3f(p.x, p.y, -p.z);
+        corners[1] = bp_clip_point(&projection, p.x, p.y, -p.z);
         c = vect2_rot(vect2_add(v, VECT2(tr, tr)), hdg);
         p = vect3_add(pos, VECT3(c.x, 0, c.y));
-        glVertex3f(p.x, p.y, -p.z);
+        corners[2] = bp_clip_point(&projection, p.x, p.y, -p.z);
         c = vect2_rot(vect2_add(v, VECT2(tr, -tr)), hdg);
         p = vect3_add(pos, VECT3(c.x, 0, c.y));
-        glVertex3f(p.x, p.y, -p.z);
+        corners[3] = bp_clip_point(&projection, p.x, p.y, -p.z);
+        draw_wheel(corners, tint);
     }
-    glEnd();
-}
 
+}
 static int
 draw_prediction(XPLMDrawingPhase phase, int before, void *refcon)
 {
@@ -1326,18 +901,14 @@ draw_prediction(XPLMDrawingPhase phase, int before, void *refcon)
     VERIFY3S(dr_getvf32(&drs.proj_matrix_3d, (float *)proj, 0, 16), ==, 16);
     glm_look(cam_posx, fwd, up, view);
 
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadMatrixf((float *)proj);
-
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadMatrixf((float *)view);
+    mat4 combined;
+    glm_mat4_mul(proj, view, combined);
+    memcpy(projection.matrix, combined, sizeof(combined));
+    get_vp(projection.viewport);
 
     if (dr_geti(&drs.view_is_ext) != 1)
         XPLMCommandOnce(circle_view_cmd);
 
-    XPLMSetGraphicsState(0, 0, 0, 0, 0, 0, 0);
 
     for (seg = list_head(&bp.segs); seg != NULL;
          seg = list_next(&bp.segs, seg))
@@ -1364,25 +935,19 @@ draw_prediction(XPLMDrawingPhase phase, int before, void *refcon)
 
         if (seg->type == SEG_TYPE_TURN || !seg->backward)
         {
-            glBegin(GL_LINES);
-            glColor3f(0, 1, 0);
-            glVertex3f(seg->end_pos.x, info.locationY,
-                       -seg->end_pos.y);
             x = vect2_add(seg->end_pos, vect2_scmul(dir_v,
                                                     ORIENTATION_LINE_LEN));
-            glVertex3f(x.x, info.locationY, -x.y);
-            glEnd();
+            draw_world_line(VECT3(seg->end_pos.x, info.locationY,
+                       -seg->end_pos.y),
+                VECT3(x.x, info.locationY, -x.y), 2, bp_panel_color(0, 1, 0, 1));
         }
         if (seg->type == SEG_TYPE_TURN || seg->backward)
         {
-            glBegin(GL_LINES);
-            glColor3f(1, 0, 0);
-            glVertex3f(seg->end_pos.x, info.locationY,
-                       -seg->end_pos.y);
             x = vect2_add(seg->end_pos, vect2_neg(vect2_scmul(
                                             dir_v, ORIENTATION_LINE_LEN)));
-            glVertex3f(x.x, info.locationY, -x.y);
-            glEnd();
+            draw_world_line(VECT3(seg->end_pos.x, info.locationY,
+                       -seg->end_pos.y),
+                VECT3(x.x, info.locationY, -x.y), 2, bp_panel_color(1, 0, 0, 1));
         }
         draw_acf_symbol(VECT3(seg->end_pos.x, info.locationY,
                               seg->end_pos.y),
@@ -1418,62 +983,17 @@ draw_prediction(XPLMDrawingPhase phase, int before, void *refcon)
                         seg->end_hdg, GREEN_TUPLE);
     }
 
-    glMatrixMode(GL_MODELVIEW);
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-
+    XPLMDestroyProbe(probe);
     return (1);
 }
 
 void draw_icon(button_t *btn, int x, int y, double scale, bool_t is_clicked,
                bool_t is_lit)
 {
-    glBindTexture(GL_TEXTURE_2D, btn->tex);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 1);
-    glVertex2f(x, y);
-    glTexCoord2f(0, 0);
-    glVertex2f(x, y + btn->h * scale);
-    glTexCoord2f(1, 0);
-    glVertex2f(x + btn->w * scale, y + btn->h * scale);
-    glTexCoord2f(1, 1);
-    glVertex2f(x + btn->w * scale, y);
-    glEnd();
-
+    const float w = btn->w * scale, h = btn->h * scale;
+    bp_panel_image(btn->tex, x, y, w, h);
     if (is_clicked || is_lit)
-    {
-        /*
-         * If this button was hit by a mouse click, highlight
-         * it by drawing a translucent white quad over it.
-         */
-        XPLMSetGraphicsState(0, 0, 0, 0, 1, 0, 0);
-        glColor4f(1, 1, 1, 0.3);
-        glBegin(GL_QUADS);
-        glVertex2f(x, y);
-        glVertex2f(x, y + btn->h * scale);
-        glVertex2f(x + btn->w * scale, y + btn->h * scale);
-        glVertex2f(x + btn->w * scale, y);
-        glEnd();
-        XPLMSetGraphicsState(0, 1, 0, 0, 1, 0, 0);
-    }
-    else if (is_lit)
-    {
-        XPLMSetGraphicsState(0, 0, 0, 0, 1, 0, 0);
-        glColor4f(1, 1, 1, 1);
-        glLineWidth(1);
-        glBegin(GL_LINES);
-        glVertex2f(x, y);
-        glVertex2f(x, y + btn->h * scale);
-        glVertex2f(x, y + btn->h * scale);
-        glVertex2f(x + btn->w * scale, y + btn->h * scale);
-        glVertex2f(x + btn->w * scale, y + btn->h * scale);
-        glVertex2f(x + btn->w * scale, y);
-        glVertex2f(x + btn->w * scale, y);
-        glVertex2f(x, y);
-        glEnd();
-        XPLMSetGraphicsState(0, 1, 0, 0, 1, 0, 0);
-    }
+        bp_panel_rect(x, y, w, h, bp_panel_color(1, 1, 1, 0.3f));
 }
 
 static void
@@ -1492,21 +1012,17 @@ draw_compass_rose(void)
     const vect2_t text_right_dir = VECT2(-right_dir.x, -right_dir.y);
     const vect2_t rose_center = VECT2(cx, cy);
 
-    XPLMDrawTranslucentDarkBox(cx - r - box_pad, cy + r + box_pad,
-                               cx + r + box_pad, cy - r - box_pad);
-    XPLMSetGraphicsState(0, 0, 0, 0, 1, 0, 0);
-
-    glColor4f(1, 1, 1, 0.9);
-    glLineWidth(1);
-    glBegin(GL_LINE_LOOP);
-    for (int i = 0; i < COMPASS_ROSE_SEGMENTS; i++)
-    {
-        double angle = DEG2RAD((360.0 * i) / COMPASS_ROSE_SEGMENTS);
-        glVertex2f(cx + sin(angle) * r, cy + cos(angle) * r);
+    bp_panel_rect(cx - r - box_pad, cy - r - box_pad,
+        2 * (r + box_pad), 2 * (r + box_pad), bp_panel_color(0, 0, 0, 0.65f));
+    const uint32_t white = bp_panel_color(1, 1, 1, 0.9f);
+    const uint32_t yellow = bp_panel_color(0.95f, 0.85f, 0.1f, 1);
+    for (int i = 0; i < COMPASS_ROSE_SEGMENTS; i++) {
+        const double a = DEG2RAD(360.0 * i / COMPASS_ROSE_SEGMENTS);
+        const double b = DEG2RAD(360.0 * (i + 1) / COMPASS_ROSE_SEGMENTS);
+        bp_panel_line(cx + sin(a) * r, cy + cos(a) * r,
+            cx + sin(b) * r, cy + cos(b) * r, 1, white);
     }
-    glEnd();
 
-    glBegin(GL_LINES);
     for (int hdg = 0; hdg < 360; hdg += 45)
     {
         const bool_t cardinal = ((hdg % 90) == 0);
@@ -1516,18 +1032,12 @@ draw_compass_rose(void)
         const float dir_x = sin(angle);
         const float dir_y = cos(angle);
 
-        glVertex2f(cx + dir_x * (r - tick_len), cy + dir_y * (r - tick_len));
-        glVertex2f(cx + dir_x * r, cy + dir_y * r);
+        bp_panel_line(cx + dir_x * (r - tick_len), cy + dir_y * (r - tick_len),
+            cx + dir_x * r, cy + dir_y * r, 1, white);
     }
-    glEnd();
 
-    glLineWidth(2);
-    glColor4f(0.95, 0.85, 0.1, 1);
-    glBegin(GL_LINES);
-    glVertex2f(cx, cy);
-    glVertex2f(cx + north_x * (r - COMPASS_ROSE_ARROW_DEPTH),
-               cy + north_y * (r - COMPASS_ROSE_ARROW_DEPTH));
-    glEnd();
+    bp_panel_line(cx, cy, cx + north_x * (r - COMPASS_ROSE_ARROW_DEPTH),
+        cy + north_y * (r - COMPASS_ROSE_ARROW_DEPTH), 2, yellow);
 
     {
         const vect2_t arrow_tip = vect2_add(rose_center,
@@ -1539,25 +1049,11 @@ draw_compass_rose(void)
         const vect2_t arrow_base_r = vect2_add(arrow_base,
             vect2_scmul(right_dir, COMPASS_ROSE_ARROW_HEAD));
 
-        glBegin(GL_TRIANGLES);
-        glVertex2f(arrow_tip.x, arrow_tip.y);
-        glVertex2f(arrow_base_l.x, arrow_base_l.y);
-        glVertex2f(arrow_base_r.x, arrow_base_r.y);
-        glEnd();
+        bp_panel_triangle(arrow_tip.x, arrow_tip.y, arrow_base_l.x,
+            arrow_base_l.y, arrow_base_r.x, arrow_base_r.y, yellow);
+        bp_panel_line(arrow_tip.x, arrow_tip.y, arrow_base_l.x, arrow_base_l.y, 2, yellow);
+        bp_panel_line(arrow_tip.x, arrow_tip.y, arrow_base_r.x, arrow_base_r.y, 2, yellow);
     }
-
-    glBegin(GL_LINES);
-    glVertex2f(cx + north_x * r, cy + north_y * r);
-    glVertex2f(cx + north_x * (r - COMPASS_ROSE_ARROW_DEPTH) +
-               right_dir.x * COMPASS_ROSE_ARROW_HEAD,
-               cy + north_y * (r - COMPASS_ROSE_ARROW_DEPTH) +
-               right_dir.y * COMPASS_ROSE_ARROW_HEAD);
-    glVertex2f(cx + north_x * r, cy + north_y * r);
-    glVertex2f(cx + north_x * (r - COMPASS_ROSE_ARROW_DEPTH) -
-               right_dir.x * COMPASS_ROSE_ARROW_HEAD,
-               cy + north_y * (r - COMPASS_ROSE_ARROW_DEPTH) -
-               right_dir.y * COMPASS_ROSE_ARROW_HEAD);
-    glEnd();
 
     /*
      * Draw a tiny "N" aligned with the north arrow so the overlay reads as
@@ -1581,14 +1077,9 @@ draw_compass_rose(void)
             vect2_add(vect2_scmul(north_dir, half_h),
                       vect2_scmul(text_right_dir, half_w)));
 
-        glBegin(GL_LINES);
-        glVertex2f(base_l.x, base_l.y);
-        glVertex2f(top_l.x, top_l.y);
-        glVertex2f(base_l.x, base_l.y);
-        glVertex2f(top_r.x, top_r.y);
-        glVertex2f(base_r.x, base_r.y);
-        glVertex2f(top_r.x, top_r.y);
-        glEnd();
+        bp_panel_line(base_l.x, base_l.y, top_l.x, top_l.y, 2, yellow);
+        bp_panel_line(base_l.x, base_l.y, top_r.x, top_r.y, 2, yellow);
+        bp_panel_line(base_r.x, base_r.y, top_r.x, top_r.y, 2, yellow);
     }
 }
 
@@ -1739,8 +1230,8 @@ draw_planner_route_prompt(void)
     if (planner_gate_routes.prompt == PLANNER_ROUTE_PROMPT_NONE)
         return;
     panel = planner_route_prompt_panel_rect();
-    XPLMDrawTranslucentDarkBox(panel.left, panel.top, panel.right,
-        panel.bottom);
+    bp_panel_rect(panel.left, panel.bottom, panel.right - panel.left,
+        panel.top - panel.bottom, bp_panel_color(0, 0, 0, 0.65f));
     if (planner_gate_routes.prompt == PLANNER_ROUTE_PROMPT_SELECT) {
         (void)snprintf(title, sizeof(title), "Saved routes for %s %s",
             planner_gate_context.airport, planner_gate_context.ramp);
@@ -1752,10 +1243,12 @@ draw_planner_route_prompt(void)
         (void)snprintf(instruction, sizeof(instruction),
             "Choose which route to replace, use this plan once, or go back.");
     }
-    XPLMDrawString(title_color, panel.left + ROUTE_PROMPT_SIDE_PADDING,
-        panel.top - 30, title, NULL, xplmFont_Proportional);
-    XPLMDrawString(text_color, panel.left + ROUTE_PROMPT_SIDE_PADDING,
-        panel.top - 56, instruction, NULL, xplmFont_Proportional);
+    bp_panel_text(panel.left + ROUTE_PROMPT_SIDE_PADDING,
+        panel.top - 30, title,
+        bp_panel_color(title_color[0], title_color[1], title_color[2], 1));
+    bp_panel_text(panel.left + ROUTE_PROMPT_SIDE_PADDING,
+        panel.top - 56, instruction,
+        bp_panel_color(text_color[0], text_color[1], text_color[2], 1));
 
     for (unsigned choice = 0; choice < planner_route_prompt_option_count();
          choice++) {
@@ -1766,21 +1259,13 @@ draw_planner_route_prompt(void)
         float label_color[3] = {enabled ? 1.0f : 0.52f,
             enabled ? 1.0f : 0.54f, enabled ? 1.0f : 0.58f};
 
-        XPLMSetGraphicsState(0, 0, 0, 0, 1, 0, 0);
-        glColor4f(choice == (unsigned)planner_gate_routes.hover_choice ?
-            0.18f : 0.08f, choice ==
-            (unsigned)planner_gate_routes.hover_choice ? 0.48f : 0.20f,
-            choice == (unsigned)planner_gate_routes.hover_choice ?
-            0.62f : 0.28f, enabled ? 0.92f : 0.55f);
-        glBegin(GL_QUADS);
-        glVertex2i(rect.left, rect.bottom);
-        glVertex2i(rect.right, rect.bottom);
-        glVertex2i(rect.right, rect.top);
-        glVertex2i(rect.left, rect.top);
-        glEnd();
+        const bool_t hovered = choice == (unsigned)planner_gate_routes.hover_choice;
+        bp_panel_rect(rect.left, rect.bottom, rect.right - rect.left,
+            rect.top - rect.bottom, bp_panel_color(hovered ? 0.18f : 0.08f,
+            hovered ? 0.48f : 0.20f, hovered ? 0.62f : 0.28f, enabled ? 0.92f : 0.55f));
         planner_route_prompt_option_text(choice, label, sizeof(label));
-        XPLMDrawString(label_color, rect.left + 16, rect.bottom + 16, label,
-            NULL, xplmFont_Proportional);
+        bp_panel_text(rect.left + 16, rect.bottom + 16, label,
+            bp_panel_color(label_color[0], label_color[1], label_color[2], 1));
     }
 }
 
@@ -1957,7 +1442,8 @@ if (bp_plan_callback_is_alive == 0) {
     if (force_root_win_focus)
         XPLMTakeKeyboardFocus(0);
 
-    XPLMSetGraphicsState(0, 1, 0, 0, 1, 0, 0);
+    if (!bp_panel_begin(inWindowID))
+        return;
 
     h_buttons = 0;
     for (int i = 0; buttons[i].filename != NULL; i++)
@@ -1968,6 +1454,7 @@ if (bp_plan_callback_is_alive == 0) {
     /* don't draw the buttons if we don't have enough space for them */
     if (scale < MIN_BUTTON_SCALE) {
         draw_planner_route_prompt();
+        bp_panel_end();
         return;
     }
 
@@ -1993,6 +1480,7 @@ if (bp_plan_callback_is_alive == 0) {
         draw_prediction(0, 0, NULL);
     draw_compass_rose();
     draw_planner_route_prompt();
+    bp_panel_end();
 }
 
 static int
@@ -2151,7 +1639,7 @@ fake_win_click(XPLMWindowID inWindowID, int x, int y, XPLMMouseStatus inMouse,
                 key_sniffer(0, xplm_DownFlag,
                             buttons[button_hit].vk, NULL);
             }
-            else
+            else if (button_hit == -1 && button_hit_check(x, y) == -1)
             {
                 /*
                  * Transfer whatever is in pred_segs to
@@ -2402,19 +1890,6 @@ bp_cam_start(void)
 
     find_drs();
 
-    cam_obj_path = mkpathname(bp_xpdir, bp_plugindir, "objects",
-                              "night_lamp.obj", NULL);
-    cam_lamp_obj = XPLMLoadObject(cam_obj_path);
-    if (cam_lamp_obj == NULL)
-    {
-        logMsg(BP_ERROR_LOG "Error loading pushback lamp %s. Please reinstall "
-                            "BetterPushback.",
-               cam_obj_path);
-        free(cam_obj_path);
-        return (B_FALSE);
-    }
-    free(cam_obj_path);
-
     if (!acf_is_compatible())
     {
         XPLMSpeakString(_("Pushback failure: aircraft is incompatible "
@@ -2449,8 +1924,18 @@ bp_cam_start(void)
     }
 #endif /* !PB_DEBUG_INTF */
 
-    push_reset_fov_values();
-    eye_track_debut();
+    cam_obj_path = mkpathname(bp_xpdir, bp_plugindir, "objects",
+                              "night_lamp.obj", NULL);
+    cam_lamp_obj = XPLMLoadObject(cam_obj_path);
+    if (cam_lamp_obj == NULL)
+    {
+        logMsg(BP_ERROR_LOG "Error loading pushback lamp %s. Please reinstall "
+                            "BetterPushback.",
+               cam_obj_path);
+        free(cam_obj_path);
+        return (B_FALSE);
+    }
+    free(cam_obj_path);
 
     initMonitorOrigin();
     fake_win_ops.left = monitor_def.x_origin;
@@ -2460,10 +1945,15 @@ bp_cam_start(void)
 
     circle_view_cmd = XPLMFindCommand("sim/view/circle");
     ASSERT(circle_view_cmd != NULL);
+    fake_win = bp_panel_create_window(&fake_win_ops);
+    if (!fake_win) {
+        XPLMUnloadObject(cam_lamp_obj);
+        cam_lamp_obj = NULL;
+        return (B_FALSE);
+    }
+    push_reset_fov_values();
+    eye_track_debut();
     XPLMCommandOnce(circle_view_cmd);
-
-    fake_win = XPLMCreateWindowEx(&fake_win_ops);
-    ASSERT(fake_win != NULL);
     XPLMBringWindowToFront(fake_win);
     XPLMTakeKeyboardFocus(fake_win);
 
@@ -2720,6 +2210,7 @@ bp_cam_close(bool_t accept)
     list_destroy(&pred_segs);
 
     XPLMDestroyWindow(fake_win);
+    fake_win = NULL;
 
     for (int i = 0; view_cmds[i].name != NULL; i++)
     {
@@ -2785,10 +2276,15 @@ bp_cam_is_running(void)
 void init_bottom_msg(char *msg)
 {
     FT_Error err;
+    FT_Library ft;
+    FT_Face face;
     char *filename;
     int tex_w, tex_h;
     uint8_t *tex_bytes;
 
+    clear_bottom_msg();
+    if (!msg || !*msg)
+        return;
     if ((err = FT_Init_FreeType(&ft)) != 0)
     {
         logMsg(BP_ERROR_LOG "Error initializing FreeType library: %s",
@@ -2808,21 +2304,17 @@ void init_bottom_msg(char *msg)
     }
     free(filename);
 
-    clear_bottom_msg();
-
-    if (strlen(msg) == 0)
-    {
-        return;
-    }
     if (!get_text_block_size(msg, face, BOTTOM_MSG_FONT_SIZE,
                              &bottom_msg.width, &bottom_msg.height))
     {
-        return;
+        goto done;
     }
 
     tex_w = bottom_msg.width + 2 * MARGIN_SIZE;
     tex_h = bottom_msg.height + 2 * MARGIN_SIZE;
-    tex_bytes = calloc(tex_w * tex_h * 4, 1);
+    tex_bytes = calloc((size_t)tex_w * tex_h, 4);
+    if (!tex_bytes)
+        goto done;
 
     /* fill with a black, semi-transparent background */
     for (int i = 0; i < tex_w * tex_h; i++)
@@ -2833,27 +2325,25 @@ void init_bottom_msg(char *msg)
                            255, 255, 255, tex_bytes, tex_w, tex_h))
     {
         free(tex_bytes);
-        return;
+        goto done;
     }
 
     bottom_msg.msg = msg;
     bottom_msg.bytes = tex_bytes;
 
-    glGenTextures(1, &bottom_msg.texture);
-    glBindTexture(GL_TEXTURE_2D, bottom_msg.texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
-                    GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tex_w, tex_h, 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, bottom_msg.bytes);
+    bottom_msg.texture = bp_panel_upload(tex_bytes, tex_w, tex_h);
+    if (!bottom_msg.texture)
+        clear_bottom_msg();
+done:
+    FT_Done_Face(face);
+    FT_Done_FreeType(ft);
 }
 
 void clear_bottom_msg(void)
 {
     if (bottom_msg.msg != NULL)
     {
-        glDeleteTextures(1, &bottom_msg.texture);
+        bp_panel_release(bottom_msg.texture);
         free(bottom_msg.bytes);
         memset(&bottom_msg, 0, sizeof(bottom_msg));
     }
@@ -2864,19 +2354,9 @@ void draw_bottom_msg(int screen_x, int screen_y)
 
     UNUSED(screen_y);
 
-    glBindTexture(GL_TEXTURE_2D, bottom_msg.texture);
-    glBegin(GL_QUADS);
-    glTexCoord2f(monitor_def.x_origin, monitor_def.y_origin + 1.0);
-    glVertex2f(monitor_def.x_origin + (screen_x - bottom_msg.width) / 2 - MARGIN_SIZE, monitor_def.y_origin);
-    glTexCoord2f(monitor_def.x_origin, monitor_def.y_origin);
-    glVertex2f(monitor_def.x_origin + (screen_x - bottom_msg.width) / 2 - MARGIN_SIZE,
-               monitor_def.y_origin + bottom_msg.height + 2 * MARGIN_SIZE);
-    glTexCoord2f(monitor_def.x_origin + 1, monitor_def.y_origin);
-    glVertex2f(monitor_def.x_origin + (screen_x + bottom_msg.width) / 2 + MARGIN_SIZE,
-               monitor_def.y_origin + bottom_msg.height + 2 * MARGIN_SIZE);
-    glTexCoord2f(monitor_def.x_origin + 1, monitor_def.y_origin + 1);
-    glVertex2f(monitor_def.x_origin + (screen_x + bottom_msg.width) / 2 + MARGIN_SIZE, monitor_def.y_origin);
-    glEnd();
+    const int width = bottom_msg.width + 2 * MARGIN_SIZE;
+    bp_panel_image(bottom_msg.texture, monitor_def.x_origin + (screen_x - width) / 2,
+        monitor_def.y_origin, width, bottom_msg.height + 2 * MARGIN_SIZE);
 }
 
 void eye_track_debut(void)

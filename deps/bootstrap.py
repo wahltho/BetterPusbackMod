@@ -31,7 +31,6 @@ LIBRARIES = (
     ("curl", "curl/libcurl-{p}", ("libcurl.a",)),
     ("openssl", "ssl/openssl-{p}", ("libssl.a", "libcrypto.a")),
     ("zlib", "zlib/zlib-{p}", ("libz.a",)),
-    ("glew", "glew/glew-1.13.0-{p}/install", ("libGLEWmx.a",)),
 )
 
 SOURCE_INPUTS = (
@@ -44,9 +43,7 @@ SOURCE_INPUTS = (
     "libpng/libpng-1.6.40.tar.bz2", "libpng/libpng-mac-math.patch",
     "pcre2/pcre2-10.42.tar.bz2", "libxml2/libxml2-2.9.14.tar.bz2",
     "curl/curl-8.13.0.tar.bz2", "ssl/openssl-3.5.0.tar.bz2", "ssl/atexit.patch",
-    "zlib/zlib-1.3.1.tar.gz", "glew/glew-1.13.0.tar.bz2",
-    "glew/opengl_4.6.patch", "glew/cmdline_flags.patch", "glew/ld.patch",
-    "glew/ctx_funcs_1.patch", "glew/ctx_funcs_2.patch",
+    "zlib/zlib-1.3.1.tar.gz",
     "cglm/cglm-0.7.9.tar.bz2",
 )
 
@@ -126,10 +123,6 @@ def inventory(root):
             tree(f"{src}/{inc}", f"{dst}/{inc}", headers=True)
             for archive in archives:
                 libdir = "lib"
-                if name == "glew" and platform == "linux-64":
-                    libdir = "lib64"
-                if name == "glew" and platform == "win-64":
-                    archive = "libglew32mx.a"
                 if name == "openal" and platform == "win-64":
                     archive = "libOpenAL32.a"
                 add(f"{src}/{libdir}/{archive}", f"{dst}/lib/{archive}")
@@ -148,13 +141,12 @@ def inventory(root):
          "headers/mingw-std-threads/cmake_stdheaders_generator")
     for path in SOURCE_INPUTS:
         add(path, f"sources/{path}")
-    tree("glew/auto", "sources/glew/auto")
     return entries
 
 
-def read_manifest():
+def read_manifest(name="manifest"):
     rows = {}
-    for line in (HERE / "manifest").read_text().splitlines():
+    for line in (HERE / name).read_text().splitlines():
         if line.startswith("#") or not line:
             continue
         digest, src, dst = line.split("\t")
@@ -186,9 +178,17 @@ def verify(root, rows):
         compare(target_file(root, dst), digest)
     # Do not silently accept an extra header/library in a managed include tree.
     # Sibling check/build workspaces under the prefix are intentionally ignored.
+    # Existing shared prefixes may still hold the retired, hash-locked P4 files.
+    # They are not selected, installed, or included in any product target.
+    retired = {dst: entry for dst, entry in read_manifest("manifest.p4").items()
+               if "/glew/" in dst}
     for managed in sorted({dst.split("/", 1)[0] for dst in rows}):
         for path in (root / managed).rglob("*"):
-            if path.is_symlink() or (not path.is_dir() and path.relative_to(root).as_posix() not in rows):
+            relative = path.relative_to(root).as_posix()
+            if not path.is_symlink() and relative in retired:
+                compare(path, retired[relative][1])
+                continue
+            if path.is_symlink() or (not path.is_dir() and relative not in rows):
                 raise ValueError(f"unlocked dependency input: {path}")
     print(f"Verified {len(rows)} locked regular files at {root}")
 
@@ -198,17 +198,17 @@ def architecture_check(root, rows, platform, llvm_readobj):
         if platform not in ("all", p):
             continue
         archives = [dst for dst in rows if dst.startswith(p + "/") and dst.endswith(".a")]
-        if len(archives) != 13:
-            raise ValueError(f"{p}: expected 13 static archives")
+        if len(archives) != 12:
+            raise ValueError(f"{p}: expected 12 static archives")
         sdk = "sdk/4.1.1/Libraries"
         if p == "mac-64":
-            archives += [f"{sdk}/Mac/{n}.framework/{n}" for n in ("XPLM", "XPWidgets")]
+            archives += [f"{sdk}/Mac/{n}.framework/{n}" for n in ("XPLM",)]
             expected = {"Mach-O 64-bit x86-64", "Mach-O arm64"}
         elif p == "win-64":
-            archives += [f"{sdk}/Win/{n}_64.lib" for n in ("XPLM", "XPWidgets")]
+            archives += [f"{sdk}/Win/{n}_64.lib" for n in ("XPLM",)]
             expected = {"COFF-x86-64", "COFF-import-file-x86-64"}
         else:
-            archives += [f"{sdk}/Lin/{n}_64.so" for n in ("XPLM", "XPWidgets")]
+            archives += [f"{sdk}/Lin/{n}_64.so" for n in ("XPLM",)]
             expected = {"elf64-x86-64"}
         for relative in archives:
             path = target_file(root, relative)

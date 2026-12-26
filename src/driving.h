@@ -45,7 +45,7 @@ typedef struct {
     seg_type_t type;
 
     /*
-     * The vector positions are in local OpenGL coordinates space and
+     * The vector positions are in local X-Plane coordinates and
      * are used by the steering algorithm. The geographic coordinates
      * are used by the persistence algorithms to store the points in
      * an absolute sense. Before passing such a segment to the driving

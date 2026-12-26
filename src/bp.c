@@ -50,7 +50,6 @@
 #include <XPLMUtilities.h>
 #include <XPLMPlanes.h>
 #include <XPLMProcessing.h>
-#include <XPStandardWidgets.h>
 #include <XPLMPlugin.h>
 
 #include "support/base.h"
@@ -60,13 +59,12 @@
 #include "support/fs.h"
 #include "support/string_support.h"
 #include "support/parser.h"
-#include "support/glew.h"
+#include "bp_panel.h"
 #include "support/translate.h"
 #include "support/math_support.h"
 #include "support/list.h"
 #include "support/clock.h"
 #include "support/audio.h"
-#include "support/widget.h"
 
 #include "bp.h"
 #include "bp_cam.h"
@@ -87,8 +85,8 @@
 #include "towbar_speed.h"
 /* BP_TOWBAR_END */
 
-#define    MIN_XPLANE_VERSION    11550    /* X-Plane 11.55 */
-#define    MIN_XPLANE_VERSION_STR    "11.55"    /* X-Plane 11.55 */
+#define    MIN_XPLANE_VERSION    BP_PANEL_MIN_XP
+#define    MIN_XPLANE_VERSION_STR    BP_PANEL_MIN_XP_TEXT
 
 #define    MAX_FWD_SPEED        4    /* m/s [~8 knots] */
 #define    MAX_SPEED_MED_FRICTION    2    /* m/s */
@@ -854,7 +852,7 @@ bool_t tug_pending_mode;
 
 push_manual_t push_manual = {0};
 
-static XPWidgetID bp_hint_status = NULL;
+static XPLMWindowID bp_hint_status = NULL;
 const char *bp_hint_previous_status_str = NULL;
 
 static bool_t read_acf_file_info(void);
@@ -3191,6 +3189,25 @@ idle_aircraft_info(void) {
     return (&idle_aircraft.info);
 }
 
+void
+bp_legacy_icons_disable(void)
+{
+    disco_intf_hide();
+    unload_icon(&disco_buttons[0]);
+    unload_icon(&disco_buttons[1]);
+}
+
+bool_t
+bp_legacy_icons_enable(void)
+{
+    if (!inited || (disco_buttons[0].tex && disco_buttons[1].tex))
+        return (B_TRUE);
+    if (load_icon(&disco_buttons[0]) && load_icon(&disco_buttons[1]))
+        return (B_TRUE);
+    bp_legacy_icons_disable();
+    return (B_FALSE);
+}
+
 bool_t
 bp_init(void) {
     const char *reason;
@@ -3344,11 +3361,7 @@ bp_init(void) {
     bp_cache_unregister_command(clear_ack_cmd, clear_ack_handler, 1);
     bp_cache_unregister_command(recon_cmd, recon_handler, 1);
     msg_fini();
-    if (bp_interface_mode_uses_legacy_magic_squares(
-        bp_get_interface_mode())) {
-        unload_icon(&disco_buttons[0]);
-        unload_icon(&disco_buttons[1]);
-    }
+    bp_legacy_icons_disable();
     unload_buttons();
     if (bp_ls.outline != NULL) {
         acf_outline_free(bp_ls.outline);
@@ -3624,11 +3637,7 @@ bp_fini(void) {
     list_destroy(&bp.segs);
 
     unload_buttons();
-    if (bp_interface_mode_uses_legacy_magic_squares(
-        bp_get_interface_mode())) {
-        unload_icon(&disco_buttons[0]);
-        unload_icon(&disco_buttons[1]);
-    }
+    bp_legacy_icons_disable();
 
     radio_volume_warn = B_FALSE;
 
@@ -5476,7 +5485,8 @@ disco_win_draw(XPLMWindowID inWindowID, void *inRefcon) {
     w = monitor_def.w;
     XPLMGetMouseLocationGlobal(&mx, &my);
 
-    XPLMSetGraphicsState(0, 1, 0, 0, 1, 0, 0);
+    if (!bp_panel_begin(inWindowID))
+        return;
     if (inWindowID == bp_ls.disco_win) {
         bool_t is_lit = (mx >= monitor_def.x_origin + w / 2 - 1.5 * disco_buttons[0].w &&
                          mx <= monitor_def.x_origin + w / 2 - 0.5 * disco_buttons[0].w &&
@@ -5495,6 +5505,7 @@ disco_win_draw(XPLMWindowID inWindowID, void *inRefcon) {
                   monitor_def.y_origin + h - 1.5 * disco_buttons[1].h, 1.0,
                   B_FALSE, is_lit);
     }
+    bp_panel_end();
 }
 
 static int
@@ -5533,13 +5544,14 @@ recon_handler(XPLMCommandRef cmd, XPLMCommandPhase phase, void *refcon) {
     if (bp.step != PB_STEP_WAITING4OK2DISCO)
         return (0);
 
+    if (!bp_reconnect_notify())
+        return (0);
+
     nw_new_operation(B_TRUE);
     motion_reset();
     /*
      * Reconnection works as follows:
-     * 1) We shift state back to the grabbing step, so the tug starts
-     *    the reattachment and lift process.
-     * 2) We notify the GUI portion that a reconnection has taken place.
+     * Only reattach after the planner has accepted the reconnect.
      */
     op_complete = B_FALSE;
     bp.reconnect = B_TRUE;
@@ -5557,7 +5569,6 @@ recon_handler(XPLMCommandRef cmd, XPLMCommandPhase phase, void *refcon) {
 /* BP_TOWBAR_END */
     bp.step = PB_STEP_GRABBING;
     bp.step_start_t = bp.cur_t;
-    bp_reconnect_notify();
     return (1);
 }
 
@@ -5621,16 +5632,20 @@ disco_intf_show(void) {
     disco_ops.right = monitor_def.x_origin + w / 2 - 0.5 * disco_buttons[0].w;
     disco_ops.top = monitor_def.y_origin + h - 0.5 * disco_buttons[0].h;
     disco_ops.bottom = monitor_def.y_origin + h - 1.5 * disco_buttons[0].h;
-    bp_ls.disco_win = XPLMCreateWindowEx(&disco_ops);
-    ASSERT(bp_ls.disco_win != NULL);
+    bp_ls.disco_win = bp_panel_create_window(&disco_ops);
+    if (!bp_ls.disco_win)
+        return;
     XPLMBringWindowToFront(bp_ls.disco_win);
 
     disco_ops.left = monitor_def.x_origin + w / 2 + 0.5 * disco_buttons[1].w;
     disco_ops.right = monitor_def.x_origin + w / 2 + 1.5 * disco_buttons[1].w;
     disco_ops.top = monitor_def.y_origin + h - 0.5 * disco_buttons[1].h;
     disco_ops.bottom = monitor_def.y_origin + h - 1.5 * disco_buttons[1].h;
-    bp_ls.recon_win = XPLMCreateWindowEx(&disco_ops);
-    ASSERT(bp_ls.recon_win != NULL);
+    bp_ls.recon_win = bp_panel_create_window(&disco_ops);
+    if (!bp_ls.recon_win) {
+        disco_intf_hide();
+        return;
+    }
     XPLMBringWindowToFront(bp_ls.recon_win);
 }
 
@@ -5704,82 +5719,87 @@ main_win_click(XPLMWindowID inWindowID, int mx, int my, XPLMMouseStatus inMouse,
 }
 
 static void
-hide_bp_status(void) {
-    	if (bp_hint_status != NULL) {
-		XPDestroyWidget(bp_hint_status, 1);
-		bp_hint_status = NULL;
-	}
+hide_bp_status(void)
+{
+    if (bp_hint_status) {
+        XPLMDestroyWindow(bp_hint_status);
+        bp_hint_status = NULL;
+    }
 }
 
+static void
+draw_bp_status(XPLMWindowID window, void *refcon)
+{
+    UNUSED(refcon);
+    if (!bp_hint_status_str || !bp_panel_begin(window))
+        return;
+    int x, top, right, y;
+    XPLMGetWindowGeometry(window, &x, &top, &right, &y);
+    bp_panel_hint(x, y, top - y, bp_hint_status_str);
+    bp_panel_end();
+}
+
+static int
+status_passthrough(XPLMWindowID window, int x, int y, XPLMMouseStatus mouse,
+    void *refcon)
+{
+    UNUSED(window);
+    UNUSED(x);
+    UNUSED(y);
+    UNUSED(mouse);
+    UNUSED(refcon);
+    return 0;
+}
 
 static void
-show_bp_status(int mx, int my) {
-    if ( bp_hint_previous_status_str != bp_hint_status_str) {
+show_bp_status(int x, int y)
+{
+    if (bp_hint_previous_status_str != bp_hint_status_str)
         hide_bp_status();
-    }
-    if ((bp_hint_status == NULL) && (bp_hint_status_str != NULL)) {
-		int w = XPLMMeasureString(xplmFont_Proportional,
-		    bp_hint_status_str, strlen(bp_hint_status_str));
-		XPWidgetID caption;
+    if (bp_hint_status || !bp_hint_status_str)
+        return;
 
-		bp_hint_status = create_widget_rel(mx,
-		     my, B_TRUE, w + 20,
-		    HINTBAR_HEIGHT, 0, "", 1, NULL, xpWidgetClass_MainWindow);
-		XPSetWidgetProperty(bp_hint_status, xpProperty_MainWindowType,
-		    xpMainWindowStyle_Translucent);
-
-		caption = create_widget_rel(5, 0, B_FALSE, w, HINTBAR_HEIGHT,
-		    1, bp_hint_status_str, 0, bp_hint_status, xpWidgetClass_Caption);
-		XPSetWidgetProperty(caption, xpProperty_CaptionLit, 1);
-
-		XPShowWidget(bp_hint_status);
+    int w = bp_panel_hint_width(bp_hint_status_str);
+    int top = MAX(y, monitor_def.y_origin + HINTBAR_HEIGHT);
+    XPLMCreateWindow_t params = {
+        .structSize = sizeof(params),
+        .left = x, .right = x + w, .top = top, .bottom = top - HINTBAR_HEIGHT,
+        .visible = 1, .drawWindowFunc = draw_bp_status,
+        .handleMouseClickFunc = status_passthrough, .handleKeyFunc = nil_win_key,
+        .handleCursorFunc = nil_win_cursor, .handleMouseWheelFunc = nil_win_wheel,
+        .handleRightClickFunc = status_passthrough
+    };
+    bp_hint_status = bp_panel_create_window(&params);
+    if (bp_hint_status)
         bp_hint_previous_status_str = bp_hint_status_str;
-	}
 }
 
-
 static void
-main_win_draw(XPLMWindowID inWindowID, void *inRefcon) {
-    int mx, my;
-    int button_hit;
-
-    UNUSED(inWindowID);
-    UNUSED(inRefcon);
-
-
+main_win_draw(XPLMWindowID window, void *refcon)
+{
+    UNUSED(refcon);
+    int mx, my, x, top, right, bottom;
     XPLMGetMouseLocationGlobal(&mx, &my);
-    button_hit = magic_buttons_hit_check( mx,  my);
-
-    XPLMSetGraphicsState(0, 1, 0, 0, 1, 0, 0);
-    if (!bp_cam_is_running()) {
-        if (magic_buttons[0].wind_id != NULL)  {
-        draw_icon(&magic_buttons[0], monitor_def.x_origin,
-                    monitor_def.y_origin + monitor_def.magic_squares_height - magic_buttons[0].h, 1.0,
-                    B_FALSE, button_hit == 0);
-        }
-        if (magic_buttons[1].wind_id  != NULL)  {
-        draw_icon(&magic_buttons[1], monitor_def.x_origin,
-                    monitor_def.y_origin + monitor_def.magic_squares_height - 1.5 * magic_buttons[0].h - magic_buttons[0].h, 1.0,
-                    B_FALSE, button_hit == 1);
-        }            
-        if (magic_buttons[2].wind_id  != NULL)  {
-             draw_icon(&magic_buttons[2], monitor_def.x_origin,
-                        monitor_def.y_origin + monitor_def.magic_squares_height - 3 * magic_buttons[0].h - magic_buttons[0].h, 1.0,
-                        B_FALSE, button_hit == 2);
-        }
-
-        int pos_x = monitor_def.x_origin;
-        int pos_y = monitor_def.y_origin + monitor_def.magic_squares_height - 4.5 * magic_buttons[3].h - magic_buttons[3].h;
-        if (magic_buttons[3].wind_id  != NULL)  {
-            draw_icon(&magic_buttons[3], pos_x,pos_y, 1.0,
-                        B_FALSE, button_hit == 3);
-            if (button_hit == 3) {
-                show_bp_status(pos_x,pos_y);
-            } else {
-                hide_bp_status();
+    const int hit = magic_buttons_hit_check(mx, my);
+    for (int i = 0; magic_buttons[i].filename; i++) {
+        button_t *button = &magic_buttons[i];
+        if (button->wind_id != window)
+            continue;
+        XPLMGetWindowGeometry(window, &x, &top, &right, &bottom);
+        if (!bp_cam_is_running() && bp_panel_begin(window)) {
+            if (i == 3) {
+                if (hit == 3)
+                    show_bp_status(x, bottom);
+                else
+                    hide_bp_status();
             }
+            draw_icon(button, x, bottom, 1, B_FALSE, hit == i);
+            bp_panel_end();
         }
+        return;
     }
+    if (window == bp_ls.pb_status_win)
+        hide_bp_status();
 }
 
 /*
@@ -5825,47 +5845,63 @@ main_intf_show(void) {
         };
 
         if (bp_ls.planner_win == NULL)  {
-            load_icon(&magic_buttons[0]);
+            if (!load_icon(&magic_buttons[0]))
+                goto failed;
             magic_ops.left = monitor_def.x_origin ;
             magic_ops.right = magic_ops.left + magic_buttons[0].w;
             magic_ops.top = monitor_def.y_origin + monitor_def.magic_squares_height ;
             magic_ops.bottom = magic_ops.top - magic_buttons[0].h;
-            bp_ls.planner_win = XPLMCreateWindowEx(&magic_ops);
-            ASSERT(bp_ls.planner_win != NULL);
+            bp_ls.planner_win = bp_panel_create_window(&magic_ops);
+            if (!bp_ls.planner_win) {
+                unload_icon(&magic_buttons[0]);
+                goto failed;
+            }
             XPLMBringWindowToFront(bp_ls.planner_win);
         }
 
         if (bp_ls.conn_tug_first == NULL) {
-            load_icon(&magic_buttons[1]);
+            if (!load_icon(&magic_buttons[1]))
+                goto failed;
             magic_ops.left = monitor_def.x_origin ;
             magic_ops.right = magic_ops.left + magic_buttons[1].w;
             magic_ops.top = monitor_def.y_origin + monitor_def.magic_squares_height - 1.5 * magic_buttons[1].h;
             magic_ops.bottom =  magic_ops.top - magic_buttons[1].h;
-            bp_ls.conn_tug_first = XPLMCreateWindowEx(&magic_ops);
-            ASSERT(bp_ls.conn_tug_first != NULL);
+            bp_ls.conn_tug_first = bp_panel_create_window(&magic_ops);
+            if (!bp_ls.conn_tug_first) {
+                unload_icon(&magic_buttons[1]);
+                goto failed;
+            }
             XPLMBringWindowToFront(bp_ls.conn_tug_first);
         }
 
 
         if  (bp_ls.start_pb_win == NULL) {
-            load_icon(&magic_buttons[2]);
+            if (!load_icon(&magic_buttons[2]))
+                goto failed;
             magic_ops.left = monitor_def.x_origin ;
             magic_ops.right = magic_ops.left + magic_buttons[2].w;
             magic_ops.top = monitor_def.y_origin + monitor_def.magic_squares_height - 3 * magic_buttons[2].h;
             magic_ops.bottom =  magic_ops.top - magic_buttons[2].h;
-            bp_ls.start_pb_win = XPLMCreateWindowEx(&magic_ops);
-            ASSERT(bp_ls.start_pb_win != NULL);
+            bp_ls.start_pb_win = bp_panel_create_window(&magic_ops);
+            if (!bp_ls.start_pb_win) {
+                unload_icon(&magic_buttons[2]);
+                goto failed;
+            }
             XPLMBringWindowToFront(bp_ls.start_pb_win);
         }
 
         if (bp_ls.pb_status_win == NULL) {
-            load_icon(&magic_buttons[3]);
+            if (!load_icon(&magic_buttons[3]))
+                goto failed;
             magic_ops.left = monitor_def.x_origin ;
             magic_ops.right = magic_ops.left + magic_buttons[3].w;
             magic_ops.top = monitor_def.y_origin + monitor_def.magic_squares_height - 4.5 * magic_buttons[3].h;
             magic_ops.bottom =  magic_ops.top - magic_buttons[3].h;
-            bp_ls.pb_status_win = XPLMCreateWindowEx(&magic_ops);
-            ASSERT(bp_ls.pb_status_win != NULL);
+            bp_ls.pb_status_win = bp_panel_create_window(&magic_ops);
+            if (!bp_ls.pb_status_win) {
+                unload_icon(&magic_buttons[3]);
+                goto failed;
+            }
             XPLMBringWindowToFront(bp_ls.pb_status_win);
         }
     }
@@ -5879,6 +5915,9 @@ main_intf_show(void) {
     magic_buttons[2].wind_id = !bp_started  || ( (( bp.step == PB_STEP_LIFTING) ||  (bp.step == PB_STEP_CONNECTED) ) && late_plan_requested) ? bp_ls.start_pb_win : NULL;
     }
     magic_buttons[3].wind_id = bp_started ? bp_ls.pb_status_win : NULL;
+    return;
+failed:
+    main_intf_hide();
 }
 
 void

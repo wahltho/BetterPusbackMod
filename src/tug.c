@@ -30,7 +30,6 @@
 #include "support/base.h"
 #include "support/config.h"
 #include "support/rng.h"
-#include "support/glew.h"
 #include "support/fs.h"
 #include "support/string_support.h"
 #include "support/parser.h"

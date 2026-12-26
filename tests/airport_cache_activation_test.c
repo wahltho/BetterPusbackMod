@@ -167,13 +167,16 @@ static bool_t tug_glob_init(void)
 static void tug_glob_fini(void) { if (tug_live) { tug_live = 0; ++tug_finis; } }
 static void ground_ops_ui_set_enabled(bool_t enabled) { ui_enabled = enabled; }
 static bool_t ground_ops_ui_is_enabled(void) { return ui_enabled; }
+static bool_t bp_ui_runtime_init(void) { return B_TRUE; }
+static void bp_ui_runtime_cleanup(void) { assert(!ui_live && !cab_live); }
+static void bp_panel_shutdown(void) { assert(!ui_live && !cab_live); }
 static bool_t ground_ops_ui_init(void)
 { assert(tug_live && !ui_live && !cache_ready_value); ++ui_inits; ui_live = 1; return ui_ok; }
 /* The close path runs against live fake SDK resources, not a stub that
  * merely clears planner_open. A second release must be a no-op. */
 static bool_t cam_inited, pred_segs, pred_live, key_sniffer, move_camera;
 static bool_t planner_pred_key, fov_pushed, eye_tracking, bottom_msg;
-static int fake_win;
+static void *fake_win;
 static void *bp_floop_nightlamp, *cam_lamp_inst, *cam_lamp_obj;
 static int saved_visibility, saved_cloud_types[3], saved_real_wx;
 static float fsaved_cloud_types[3];
@@ -207,7 +210,7 @@ static bool_t gate_route_cache_save(void *ctx, unsigned slot, int *segs,
 static void planner_clear_predicted_segments(void) { pred_segs = 0; }
 static void planner_prediction_key_invalidate(bool_t *key) { *key = 0; }
 static void list_destroy(bool_t *list) { assert(!*list && pred_live); pred_live = 0; }
-static void XPLMDestroyWindow(int window)
+static void XPLMDestroyWindow(void *window)
 {
     assert(window && fake_win && inited && airportdb && tug_live && cab_live);
     assert(ui_live == ui_enabled);
@@ -341,7 +344,8 @@ static void open_planner(void)
 {
     assert_ready();
     assert(!cam_inited && !fake_win && !key_sniffer && !move_camera && !pred_live);
-    cam_inited = planner_open = fake_win = key_sniffer = move_camera = 1;
+    fake_win = &fake_win;
+    cam_inited = planner_open = key_sniffer = move_camera = 1;
     pred_live = pred_segs = planner_pred_key = fov_pushed = eye_tracking = bottom_msg = 1;
     bp.segs = planner_gate_context.recognized = planner_gate_routes.dirty = 1;
     planner_gate_routes.save_slot = 0;

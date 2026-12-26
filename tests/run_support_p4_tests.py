@@ -57,7 +57,7 @@ def main():
     if win:
         link += ["-static-libgcc", "-static-libstdc++", "-ldbghelp", "-lpsapi", "-lws2_32"]
     libs = [opusfile / "lib/libopusfile.a", opus / "lib/libopus.a", ogg / "lib/libogg.a"]
-    modules = ["audio", "riff", "list", "log", "mp3_pcm", "minimp3", "widget"]
+    modules = ["audio", "riff", "list", "log", "mp3_pcm", "minimp3"]
     if args.keep_build:
         args.keep_build.mkdir(parents=True, exist_ok=True)
     build = (contextlib.nullcontext(args.keep_build) if args.keep_build else
@@ -65,7 +65,10 @@ def main():
     with build as directory:
         work = Path(directory)
         old, new = work / "oracle", work / "support"
-        fixture = ROOT / "tests/support_audio_graphics.c"
+        from legacy_panel_support import historical_graphics
+        legacy, fixtures = historical_graphics(work)
+        legacy_flags = ["-iquote", support]
+        fixture = fixtures / "support_audio_graphics.c"
         # Extract the two exact SDK-only widget functions from the pinned
         # source; no Cairo/renderer dependencies participate in the oracle.
         original_widget = (ref / "src/widget.c").read_text()
@@ -77,17 +80,17 @@ def main():
                           'XPWidgetID create_widget_rel2(int,int,bool_t,int,int,int,'
                           'const char*,int,XPWidgetID,XPWidgetID,XPWidgetClass);\n'
                           + original_widget[start:end])
-        run(common + [fixture, *[support / f"{m}.c" for m in modules],
+        run(common + legacy_flags + [fixture, legacy / "widget.c", *[support / f"{m}.c" for m in modules],
                       *libs, *link, "-o", new])
         gltest = work / "glew-test"
-        run(common + [ROOT / "tests/support_glew.c", support / "glew.c",
+        run(common + legacy_flags + [fixtures / "support_glew.c", legacy / "glew.c",
                       support / "log.c", *link, "-o", gltest])
         reference_modules = ["wav", "riff", "list", "log", "core", "helpers", "minimp3"]
         if win:
             reference_modules += ["time", "geom", "math"]
         run(common + ["-DBP_SUPPORT_ORACLE=1", "-DACFUTILS_BUILD",
                       f'-DLIBACFUTILS_VERSION="{PIN}"', "-I", ref / "src",
-                      fixture, widget] +
+                      ROOT / "tests/support_audio_graphics.c", widget] +
             [ref / "src" / f"{m}.c" for m in reference_modules] +
             libs + ["-lz", *link, "-o", old])
         if not win:

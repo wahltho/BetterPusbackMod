@@ -592,6 +592,8 @@ public:
         (void)conf_get_str(bp_conf, "lang", &lang);
         use_chinese_font = (lang && strncmp(lang, "zh", 2) == 0);
 
+        if (!HasWindow())
+            return;
         SetWindowTitle(_("BetterPushback Ground Operations"));
         apply_presentation_contract();
 
@@ -646,7 +648,7 @@ protected:
         uint64_t started = microclock();
 
         if (use_chinese_font) {
-            ImGui::PushFont(ImgWindow::fontChinese);
+            ImGui::PushFont(ImgWindow::fontChinese, 0.0f);
         }
         if (current_presentation == GROUND_OPS_PRESENTATION_PANEL)
             draw_panel();
@@ -1557,6 +1559,11 @@ create_window(ground_ops_presentation_t requested)
         logMsg(BP_ERROR_LOG "Unable to create the Ground Operations "
             "window; classic BetterPushback commands remain available");
         return (false);
+    }
+    if (!ground_window->HasWindow()) {
+        delete ground_window;
+        ground_window = nullptr;
+        return false;
     }
     float_rect = initial_float;
     have_float_rect = B_TRUE;

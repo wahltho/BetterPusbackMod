@@ -23,7 +23,7 @@
 #include <XPLMUtilities.h>
 
 #include "support/geom.h"
-#include "support/glew.h"
+#include "bp_panel.h"
 #include "support/base.h"
 
 #ifdef    __cplusplus
@@ -33,8 +33,8 @@ extern "C" {
 typedef struct {
     const char *filename;    /* PNG filename in data/icons/<lang> */
     const int vk;        /* function virtual key, -1 if none */
-    GLuint tex;        /* OpenGL texture object */
-    GLbyte *tex_data;    /* RGBA texture data */
+    bp_panel_texture_t tex;
+    uint8_t *tex_data;    /* RGBA texture data */
     int w, h;        /* button width & height in pixels */
     XPLMWindowID wind_id;   /* win id */
 } button_t;

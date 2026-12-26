@@ -15,7 +15,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc-mingw-w64-x86-64-win32=10.3.0-14ubuntu1+24.3 \
     g++-mingw-w64-x86-64-win32=10.3.0-14ubuntu1+24.3 \
     mingw-w64-x86-64-dev=8.0.0-1 \
-    libgl1-mesa-dev=23.2.1-1ubuntu3.1~22.04.3 \
     libx11-dev=2:1.7.5-1ubuntu0.3 libxcursor-dev=1:1.2.0-2build4 \
     python3=3.10.6-1~22.04.1 pkg-config=0.29.2-1ubuntu3 \
     gettext=0.21-4ubuntu4 zip=3.0-12build2 unzip=6.0-26ubuntu3.2 \

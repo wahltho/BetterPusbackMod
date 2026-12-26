@@ -1,4 +1,3 @@
-#include <GL/glew.h>
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <opusfile.h>
@@ -14,7 +13,6 @@
 #include <cglm/cglm.h>
 #include <cglm/version.h>
 #include <XPLMUtilities.h>
-#include <XPWidgets.h>
 #if defined(__MINGW32__)
 #include <thread>
 #ifndef _GLIBCXX_HAS_GTHREADS
@@ -52,7 +50,6 @@ static void thread_probe()
 // LINK ONLY. Keep references without calling SDK, audio or graphics APIs.
 int main()
 {
-    require_symbol(&glewContextInit);
     require_symbol(&alcOpenDevice);
     require_symbol(&alcCloseDevice);
     require_symbol(&op_open_memory);
@@ -74,7 +71,6 @@ int main()
     vec3 v = {1, 2, 3};
 #if APL || IBM
     require_symbol(&XPLMGetVersions);
-    require_symbol(&XPIsWidgetVisible);
 #endif
 #if defined(__MINGW32__)
     require_symbol(&thread_probe);

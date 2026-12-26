@@ -83,7 +83,7 @@ PLUGIN_API void XPluginDisable(void);
 
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID from, int msg, void *param);
 
-void bp_reconnect_notify(void);
+bool_t bp_reconnect_notify(void);
 
 void bp_emergency_tow_planner_notify(void);
 

@@ -30,7 +30,8 @@
 #include "support/base.h"
 #include "support/rng.h"
 #include "support/dataref_registry.h"
-#include "support/glew.h"
+#include "bp_panel.h"
+#include "ui_runtime.h"
 #include "support/fs.h"
 #include "support/string_support.h"
 #include "support/parser.h"
@@ -430,6 +431,8 @@ apply_interface_mode(bp_interface_mode_t requested_mode)
     }
 
     if (bp_interface_mode_uses_legacy_magic_squares(new_mode)) {
+        if (!bp_legacy_icons_enable())
+            return (B_FALSE);
         /* Capture the Ground Operations geometry before shutting it down. */
         ground_ops_ui_fini();
         interface_mode = new_mode;
@@ -458,6 +461,7 @@ apply_interface_mode(bp_interface_mode_t requested_mode)
         (void)conf_set_i(bp_conf, BP_INTERFACE_MODE_CONFIG_KEY,
             interface_mode);
         main_intf(B_FALSE);
+        bp_legacy_icons_disable();
         logMsg(BP_INFO_LOG "Pushback interface changed to Ground "
             "Operations");
     }
@@ -1154,13 +1158,19 @@ bp_planner_cancel_notify(void)
  * appropriate time. Behave as if the user had hit "connect first" and on
  * the master's machine invoke the planner.
  */
-void bp_reconnect_notify(void)
+bool_t bp_reconnect_notify(void)
 {
     if (slave_mode)
-        return;
+        return (B_TRUE);
 
+    const bool_t previous_request = late_plan_requested;
     late_plan_requested = B_TRUE;
-    VERIFY(bp_cam_start());
+    if (!bp_cam_start()) {
+        late_plan_requested = previous_request;
+        logMsg(BP_WARN_LOG "Reconnect: could not open planner; tug remains connected");
+        XPLMSpeakString(_("Could not open the pushback planner"));
+        return (B_FALSE);
+    }
     ground_ops_ui_suspend_for_planner();
     msg_play(MSG_PLAN_START);
     start_pb_plan_enable = B_FALSE;
@@ -1169,6 +1179,7 @@ void bp_reconnect_notify(void)
     conn_first_enable = B_TRUE;
     stop_pb_enable = B_TRUE;
     enable_menu_items();
+    return (B_TRUE);
 }
 
 void
@@ -1409,21 +1420,18 @@ PLUGIN_API int
 XPluginStart(char *name, char *sig, char *desc)
 {
     char *p;
-    GLenum err;
 
     log_init(XPLMDebugString, "BpB");
-    logMsg(BP_INFO_LOG "This is Better Pushback (MOD) -" BP_PLUGIN_VERSION " - for X-Plane 11/12");
+    logMsg(BP_INFO_LOG "This is Better Pushback (MOD) -" BP_PLUGIN_VERSION " - for X-Plane " BP_PANEL_MIN_XP_TEXT "+");
 
-    crc64_init();
-    crc64_srand(microclock());
-
-    err = glewInit();
-    if (err != GLEW_OK)
-    {
-        /* Problem: glewInit failed, something is seriously wrong. */
-        logMsg(BP_FATAL_LOG "cannot initialize libGLEW: %s", glewGetErrorString(err));
+    XPLMGetVersions(&bp_xp_ver, &bp_xplm_ver, &bp_host_id);
+    const char *reason = bp_panel_check_host(bp_xp_ver, bp_xplm_ver, bp_host_id);
+    if (reason != NULL) {
+        logMsg(BP_FATAL_LOG "Native panel initialization failed: %s", reason);
         return (0);
     }
+    crc64_init();
+    crc64_srand(microclock());
 
     /* Always use Unix-native paths on the Mac! */
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
@@ -1579,7 +1587,6 @@ XPluginStart(char *name, char *sig, char *desc)
                 "bp/parking_brake_override");
 //    pb_set_override_dr.write_cb = pb_set_override_cb;
 
-    XPLMGetVersions(&bp_xp_ver, &bp_xplm_ver, &bp_host_id);
 /* BP_TRACE_BEGIN */
     dr_cfg_t trace_cfg = {.writable = B_TRUE,
         .write_cb = trace_enabled_write, .read_cb = trace_enabled_read};
@@ -1616,6 +1623,8 @@ XPluginStop(void)
     acfutils_xlate_fini();
     tug_glob_fini();
     bp_shut_fini();
+    bp_panel_shutdown();
+    bp_ui_runtime_cleanup();
     dr_delete(&bp_started_dr);
     dr_delete(&slave_mode_dr);
     dr_delete(&op_complete_dr);
@@ -1966,6 +1975,7 @@ bp_priv_activate(void)
     start_pb_plan_enable = B_TRUE;
     stop_pb_plan_enable = B_FALSE;
     cab_cam_enable = B_FALSE;
+    (void)bp_ui_runtime_init();
     if (ground_ops_ui_is_enabled() && !ground_ops_ui_init()) {
         ground_ops_ui_fini();
         interface_mode = BP_INTERFACE_MODE_LEGACY_MAGIC_SQUARES;
@@ -2053,6 +2063,8 @@ bp_priv_disable(void)
     bp_fini();
     tug_glob_fini();
     cab_view_fini();
+    bp_panel_shutdown();
+    bp_ui_runtime_cleanup();
 
     ff_a320_intf_fini();
     bp_airport_catalog_destroy(airportdb);
@@ -2209,17 +2221,6 @@ manual_push_right_handler(XPLMCommandRef cmd, XPLMCommandPhase phase,
     manual_push_handler(false);
     return (1);
 }
-
-#if IBM
-BOOL WINAPI
-DllMain(HINSTANCE hinst, DWORD reason, LPVOID resvd)
-{
-    UNUSED(hinst);
-    UNUSED(resvd);
-    lacf_glew_dllmain_hook(reason);
-    return (TRUE);
-}
-#endif /* IBM */
 
 void set_pref_widget_status(bool_t active)
 {

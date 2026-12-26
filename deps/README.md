@@ -91,22 +91,22 @@ and `BPB_HEADERS_ROOT` are exposed for explicit includes if needed.
 | `BPB::Crypto`, `BPB::SSL` | openssl | SSL -> Crypto; Windows crypto/net libs |
 | `BPB::Curl` | curl | SSL, Crypto, Zlib, platform HTTP/TLS system libs |
 | `BPB::Ogg`, `BPB::Opus`, `BPB::OpusFile` | ogg, opus, opusfile | OpusFile -> Opus, Ogg (no HTTP) |
-| `BPB::GLEW` | glew | Mac OpenGL; Windows opengl32/glu32; Linux host GL/GLX |
 | `BPB::OpenAL` | openal | platform audio, threads/system providers |
-| `BPB::SDK` | sdk/4.1.1 | XPLM, XPWidgets on Mac/Win only; Linux host imports |
+| `BPB::SDK` | sdk/4.1.1 | XPLM on Mac/Win only; Linux host imports |
 | `BPB::CGLM`, `BPB::FFA320`, `BPB::MinGWThreads` (Win only) | headers | header-only |
 | `BPB::Platform` | system | existing platform libraries, Threads, Linux m/dl |
 | `BPB::Dependencies` | all above | aggregate in caller/provider order |
 
-Targets supply static-library defines (`GLEW_STATIC`, `GLEW_MX`,
+Targets supply static-library defines (
 `AL_LIBTYPE_STATIC`, `CURL_STATICLIB`, `PCRE2_STATIC`,
 `PCRE2_CODE_UNIT_WIDTH=8`, `LIBXML_STATIC`) and include directories, including
 legacy unqualified AL and Opus header includes. The product still owns XPLM
 feature defines, platform defines, visibility, `-nodefaultlibs`/bundle flags,
-and actual product source list. Do not retain the old GLEW build-DLL define.
+and actual product source list.
 The Linux SDK `.so` files are pinned inputs, never linked by `BPB::SDK`.
-The Linux GLEW target intentionally does not add `libGL` to the product.
-Standalone non-X-Plane clients must provide GL after GLEW.
+Native panels resolve the XPLM 440 entry points at startup. No OpenGL,
+GLEW or XPWidgets library is needed. Old, hash-verified GLEW inputs in
+an existing prefix are ignored; new seeds do not copy them.
 
 Cairo/Pixman, iconv and LZMA are not imported. The XML configuration excludes
 iconv/LZMA/zlib/HTTP/FTP; no undefined symbols from the four removed library
@@ -117,9 +117,8 @@ and full link-map/host import closure remain a separate gate.
 
 `check/` is an isolated configure/header/link probe, not the plugin, support
 tests or simulator. The executable must **not** be run. It references
-representative symbols in all 13 archives, checks available header version
-macros, and references SDK symbols on Mac/Win. The Linux probe explicitly
-adds system GL as it is an executable, not an X-Plane bundle.
+representative symbols in all 12 archives, checks available header version
+macros, and references SDK symbols on Mac/Win.
 
 Example native Mac command (explicit deployment target is for this probe):
 

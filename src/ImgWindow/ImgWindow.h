@@ -35,7 +35,6 @@
 #ifndef IMGWINDOW_H
 #define IMGWINDOW_H
 
-#include "SystemGL.h"
 
 #include <climits>
 #include <string>
@@ -53,7 +52,7 @@
  * There's a few traps to be aware of when using dear imgui with X-Plane:
  *
  * 1) The Dear ImGUI coordinate scheme is inverted in the Y axis vs the X-Plane 
- *    (and OpenGL default) scheme. You must be careful if you're trying to 
+ *    scheme. You must be careful if you're trying to
  *    directly manipulate positioning of widgets rather than letting imgui 
  *    self-layout.  There are (private) functions in ImgWindow to do the 
  *    coordinate mapping.
@@ -75,6 +74,7 @@
 class
 ImgWindow {
 public:
+    bool HasWindow() const { return mWindowID != nullptr; }
     /** sFontAtlas is the global shared font-atlas.
      *
      * If you want to share fonts between windows, this needs to be set before
@@ -330,22 +330,14 @@ private:
 
     void updateImgui();
 
-    void updateMatrices();
-
-    void boxelsToNative(int x, int y, int &outX, int &outY);
-
     void translateImguiToBoxel(float inX, float inY, int &outX, int &outY);
 
     void translateToImguiSpace(int inX, int inY, float &outX, float &outY);
-
-    float mModelView[16], mProjection[16];
-    int mViewport[4];
 
     std::string mWindowTitle;
 
     XPLMWindowID mWindowID;
     ImGuiContext *mImGuiContext;
-    GLuint mFontTexture;
 
     int mTop;
     int mBottom;

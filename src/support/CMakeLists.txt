@@ -7,7 +7,7 @@ add_library(bpb_support STATIC
     aircraft_file.c avl.c base64.c config.c dataref.c dataref_registry.c
     fs.c geom.c icao_locale.c list.c log.c math_support.c rng.c
     strings.c translate.c
-    audio.c riff.c minimp3.c mp3_pcm.c widget.c glew.c)
+    audio.c riff.c minimp3.c mp3_pcm.c)
 if(APPLE)
     target_compile_definitions(bpb_support PRIVATE APL=1 LIN=0 IBM=0)
 elseif(WIN32)

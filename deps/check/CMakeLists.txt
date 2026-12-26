@@ -17,6 +17,4 @@ elseif(WIN32)
     target_link_options(dependency_link_check PRIVATE -static-libgcc -static-libstdc++)
 else()
     target_compile_definitions(dependency_link_check PRIVATE APL=0 IBM=0 LIN=1)
-    # Unlike a plugin this executable has no X-Plane process to resolve GL.
-    target_link_libraries(BPB::GLEW INTERFACE GL)
 endif()

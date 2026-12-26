@@ -24,8 +24,6 @@
 #include <XPLMGraphics.h>
 #include <XPLMPlanes.h>
 #include <XPLMPlugin.h>
-#include <XPStandardWidgets.h>
-#include <XPWidgets.h>
 
 #include "support/base.h"
 #include "support/dataref.h"
@@ -388,6 +386,8 @@ SettingsWindow::SettingsWindow(WndMode _mode)
                   WndRect(0, MAIN_WINDOW_W, MAIN_WINDOW_H, 0)),
       is_destroy(B_FALSE), for_credit(0),
       save_disabled(bp_started) {
+  if (!HasWindow())
+    return;
   SetWindowTitle(_("BetterPushback Preferences"));
   SetWindowResizingLimits(MAIN_WINDOW_W, MAIN_WINDOW_H, MAIN_WINDOW_W,
                           MAIN_WINDOW_H);
@@ -710,6 +710,7 @@ void SettingsWindow::comboList_free(comboList_t *list) {
     free((void *)list->combo_list[i].value);
   }
   free((void *)list->combo_list);
+  list->combo_list = nullptr;
   list->list_size = 0;
 }
 
@@ -717,7 +718,7 @@ bool_t SettingsWindow::comboList(comboList_t *list) {
   bool_t is_changed = B_FALSE;
   comboList_t_ combo_previous = list->combo_list[list->selected];
   if (combo_previous.use_chinese) {
-    ImGui::PushFont(ImgWindow::fontChinese);
+    ImGui::PushFont(ImgWindow::fontChinese, 0.0f);
   }
 
   //  ImGui::SetNextItemWidth(360.0f); // Width in pixels
@@ -731,7 +732,7 @@ bool_t SettingsWindow::comboList(comboList_t *list) {
     for (int i = 0; i < list->list_size; i++) {
       int is_selected = (i == list->selected);
       if (list->combo_list[i].use_chinese) {
-        ImGui::PushFont(ImgWindow::fontChinese);
+        ImGui::PushFont(ImgWindow::fontChinese, 0.0f);
       }
       if (ImGui::Selectable(_(list->combo_list[i].string), is_selected)) {
         is_changed = (list->selected != i);
@@ -791,7 +792,7 @@ void SettingsWindow::Tooltip(const char *tip) {
 }
 void SettingsWindow::buildInterface() {
   if (is_chinese) {
-    ImGui::PushFont(ImgWindow::fontChinese);
+    ImGui::PushFont(ImgWindow::fontChinese, 0.0f);
   }
 
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ROUNDED);
@@ -824,7 +825,7 @@ void SettingsWindow::buildInterface() {
                        language_list.combo_list[language_list.selected].value);
         }
         if (is_chinese) {
-          ImGui::PushFont(ImgWindow::fontChinese);
+          ImGui::PushFont(ImgWindow::fontChinese, 0.0f);
         }
         ImGui::TableNextRow();
 
@@ -1958,13 +1959,16 @@ void bp_conf_open() {
 
   destroy_setup_window();
   setup_window = new SettingsWindow();
+  if (!setup_window->HasWindow()) {
+    destroy_setup_window();
+    return;
+  }
   setup_window->SetVisible(B_TRUE);
   set_pref_widget_status(B_TRUE);
 }
 
 void cfg_cleanup() {
   destroy_setup_window();
-  bp_ui_runtime_cleanup();
 }
 
 /* P5 include/diagnostic adaptation by wahltho (2026). */

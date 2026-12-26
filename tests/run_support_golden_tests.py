@@ -100,7 +100,7 @@ def build(work, deps, system, arch, reference):
                      *, tool=cc, std="-std=gnu11", extra=()):
         exe = work / (label + (".exe" if win else ""))
         run(tool + [std, *build_flags, *extra, source,
-                    *[module_dir / (m + ".c") for m in modules],
+                    *[module_dir / (str(m) + ".c") for m in modules],
                     *libraries, "-o", exe])
         binaries[label] = exe
 
@@ -152,10 +152,13 @@ def build(work, deps, system, arch, reference):
         compile_case("mp3", TESTS / "support_mp3_reference.c", ["minimp3"], p4,
                      link, extra=["-I", module_dir])
     else:
-        compile_case("audio", TESTS / "support_audio_graphics.c",
-                     ["audio", "riff", "list", "log", "mp3_pcm", "minimp3", "widget"],
-                     p4, [*codecs, *link])
-        compile_case("glew", TESTS / "support_glew.c", ["glew", "log"], p4, link)
+        from legacy_panel_support import historical_graphics
+        legacy, fixtures = historical_graphics(work)
+        legacy_flags = [*p4, "-iquote", SUPPORT]
+        compile_case("audio", fixtures / "support_audio_graphics.c",
+                     ["audio", "riff", "list", "log", "mp3_pcm", "minimp3", legacy / "widget"],
+                     legacy_flags, [*codecs, *link])
+        compile_case("glew", fixtures / "support_glew.c", [legacy / "glew", "log"], legacy_flags, link)
         sanitize = [] if win else ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
         compile_case("riff", TESTS / "support_riff.c", ["riff", "list", "log"],
                      p4 + sanitize, link)

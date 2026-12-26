@@ -20,7 +20,7 @@ static void check(ImFont *font, float scale, const char *field, const char *text
         assert(false);
     }
     for (const unsigned char *c = reinterpret_cast<const unsigned char *>(text); *c; ++c)
-        if (*c >= 32) assert(font->FindGlyphNoFallback(*c) != nullptr);
+        if (*c >= 32) assert(font->GetFontBaked(17)->FindGlyphNoFallback(*c) != nullptr);
     ++checks;
 }
 
@@ -30,7 +30,12 @@ int main(int argc, char **argv)
     ImFontAtlas *atlas = ImGui::GetIO().Fonts;
     ImFont *font = argc > 1 ? atlas->AddFontFromFileTTF(argv[1], 17, nullptr,
         atlas->GetGlyphRangesCyrillic()) : atlas->AddFontDefault();
-    assert(font != nullptr && atlas->Build());
+    assert(font != nullptr);
+    auto &io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1024, 768);
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    ImGui::NewFrame();
     /* Windows/Linux and macOS platform scales at Standard, Large and
      * Extra-large user-selected sizes. */
     for (float scale : {1.0f, 1.25f, 1.5f, 1.35f, 1.6875f, 2.025f}) {
@@ -72,6 +77,7 @@ int main(int argc, char **argv)
             }
         }
     }
+    ImGui::EndFrame();
     ImGui::DestroyContext();
     std::printf("Ground Operations text-fit checks passed: %u (%s)\n", checks,
         argc > 1 ? argv[1] : "ImGui default font");

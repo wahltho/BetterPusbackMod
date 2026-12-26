@@ -25,7 +25,7 @@ static void msg_play(int id)
 #define nw_rate_written(p) ((void)0)
 #define nw_winch_geometry(a,b,c) (false)
 #define nw_released() ((void)0)
-#define bp_reconnect_notify() ((void)0)
+#define bp_reconnect_notify() B_TRUE
 #define telemetry_record(b) ((void)(b))
 #define disco_intf_hide() ((void)0)
 #define manual_bp_stop() ((void)0)

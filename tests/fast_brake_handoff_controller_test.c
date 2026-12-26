@@ -97,7 +97,8 @@ static void tug_set_lift_arm_pos(void *value, double position, bool_t on)
 { UNUSED(value); UNUSED(position); UNUSED(on); geometry_writes++; }
 static void tug_set_winch_on(void *value, bool_t on)
 { UNUSED(value); UNUSED(on); geometry_writes++; }
-static void bp_reconnect_notify(void) { reconnect_notifications++; }
+static bool_t accept_reconnect = B_TRUE;
+static bool_t bp_reconnect_notify(void) { reconnect_notifications++; return accept_reconnect; }
 static bool emergency_tow_is_active(void) { return false; }
 static void telemetry_stop(void) {}
 static void bp_cam_cancel(void) {}
@@ -268,10 +269,15 @@ static void test_reconnect_and_loss_before_geometry(void)
     bp.step = PB_STEP_WAITING4OK2DISCO;
     bp.fast_brakes_relinquished = true;
     bp.fast_brake_handoff.phase = BP_FAST_BRAKE_VERIFIED;
+    accept_reconnect = B_FALSE;
+    assert(recon_handler(0, 0, NULL) == 0);
+    assert(bp.step == PB_STEP_WAITING4OK2DISCO && bp.fast_brakes_relinquished);
+    assert(bp.fast_brake_handoff.phase == BP_FAST_BRAKE_VERIFIED);
+    accept_reconnect = B_TRUE;
     assert(recon_handler(0, 0, NULL) == 1);
     assert(bp.step == PB_STEP_GRABBING && !bp.fast_brakes_relinquished);
     assert(bp.fast_brake_handoff.phase == BP_FAST_BRAKE_HOLDING);
-    assert(reconnect_notifications == 1);
+    assert(reconnect_notifications == 2);
 }
 
 static void test_mode_matrix_and_original_cradle_timing(void)

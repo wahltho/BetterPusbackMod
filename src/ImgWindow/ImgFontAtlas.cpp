@@ -33,25 +33,16 @@
 */
 
 #include "ImgFontAtlas.h"
-#include <XPLMGraphics.h>
+#include "bp_panel.h"
 
-ImgFontAtlas::ImgFontAtlas():
-    mOurAtlas(nullptr),
-    mTextureBound(false),
-    mGLTextureNum(0)
+ImgFontAtlas::ImgFontAtlas() : mOurAtlas(new ImFontAtlas)
 {
-    mOurAtlas = new ImFontAtlas;
 }
 
 ImgFontAtlas::~ImgFontAtlas()
 {
-    if (mTextureBound) {
-        GLuint glTexNum = mGLTextureNum;
-        glDeleteTextures(1, &glTexNum);
-        mTextureBound = false;
-    }
+    bp_panel_release_atlas(mOurAtlas);
     delete mOurAtlas;
-    mOurAtlas = nullptr;
 }
 
 ImFont *
@@ -108,27 +99,4 @@ ImFontAtlas *
 ImgFontAtlas::getAtlas()
 {
     return mOurAtlas;
-}
-
-void
-ImgFontAtlas::bindTexture()
-{
-    if (mTextureBound)
-        return;
-
-    XPLMGenerateTextureNumbers(&mGLTextureNum, 1);
-
-    unsigned char *pixData = nullptr;
-    int width, height;
-    mOurAtlas->GetTexDataAsRGBA32(&pixData, &width, &height);
-
-    XPLMBindTexture2d(mGLTextureNum, 0);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixData);
-
-    //mOurAtlas->SetTexID((void *)((intptr_t)mGLTextureNum));
-    mOurAtlas->SetTexID(reinterpret_cast<ImTextureID >(static_cast<ImTextureID>(mGLTextureNum)));
-    mTextureBound = true;
 }

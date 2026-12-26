@@ -16,6 +16,7 @@ bp_ui_runtime_init(void)
     if (initialized)
         return (B_TRUE);
     if (!XPImgWindowInit()) {
+        XPImgWindowCleanup();
         logMsg(BP_ERROR_LOG "Unable to initialize the shared UI runtime; "
             "classic BetterPushback commands remain available");
         return (B_FALSE);

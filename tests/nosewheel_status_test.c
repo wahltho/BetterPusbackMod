@@ -152,7 +152,7 @@ static bool_t fast_brake_handoff_active(void) { return handoff_blocked; }
 static bool_t fast_brake_handoff_ready(void) { return !handoff_blocked; }
 static void bp_fast_brake_handoff_reset(void *state, bool_t required)
 { UNUSED(state); UNUSED(required); }
-static void bp_reconnect_notify(void) { reconnect_notifications++; }
+static bool_t bp_reconnect_notify(void) { reconnect_notifications++; return B_TRUE; }
 
 #include "nosewheel_reasons.inc"
 static void motion_reset(void) {}

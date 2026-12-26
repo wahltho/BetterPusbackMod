@@ -26,7 +26,7 @@ provenance when distributing them.
   RNG are extracted from the corresponding reference modules. The unused
   command registry, gzip/buffer config API and general lib dependencies
   are not carried forward.
-* P4 audio, RIFF and widget helpers and the GLEW-MX TLS adapter derive from
+* P4 audio and RIFF helpers derive from
   the same pinned BPB reference. The embedded MPEG Layer III decoder
   derives from Fabrice Bellard and Martin J. Fiedler (LGPL 2.1 or later);
   retain its individual source notices and satisfy its distinct static-link
@@ -68,7 +68,7 @@ Use the corresponding macOS x86_64, Linux, and MinGW cross configurations;
 see `deps/README.md`. The P4 runner compares all packaged audio clips against
 the original decoder/OpenAL wrapper, compares valid MP3 frame PCM against
 the original frame decoder (not the faulty legacy loader), checks invalid
-input, and uses SDK/OpenAL spies plus a GLEW per-thread context test.
+input, and uses SDK/OpenAL spies.
 `tests/support_p4/CMakeLists.txt` compiles the explicit support-source list
 against the independent hash-locked dependency targets, including the
 two's-complement compiler option for the retained fixed-point MP3 decoder.

@@ -289,7 +289,7 @@ void bp_cam_cancel(void) { puts("planner cancel"); }
 void manual_bp_stop(void) { memset(&push_manual, 0, sizeof(push_manual)); }
 void bp_conf_set_save_enabled(bool_t enabled) { printf("settings %d\n", enabled); }
 void bp_done_notify(void) { puts("done-notify"); }
-void bp_reconnect_notify(void) { puts("reconnect-notify"); }
+bool_t bp_reconnect_notify(void) { puts("reconnect-notify"); return B_TRUE; }
 static void disco_intf_hide(void) { puts("hide-disconnect"); }
 static void telemetry_stop(void) {}
 static void trace_record_frame(void) {}

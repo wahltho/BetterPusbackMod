@@ -17,7 +17,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(bp)
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_C_STANDARD 11)
 
 option(BP_EMULATE_MAC_UI_SCALE
@@ -64,7 +64,6 @@ endif()
 include_directories("${CMAKE_SOURCE_DIR}/")
 include_directories("${CMAKE_SOURCE_DIR}/imgui")
 include_directories("${CMAKE_SOURCE_DIR}/imgui/misc/cpp")
-include_directories("${CMAKE_SOURCE_DIR}/imgui/misc/freetype")
 include_directories("${CMAKE_SOURCE_DIR}/ImgWindow")
 include_directories("${CMAKE_SOURCE_DIR}/Font")
 
@@ -81,9 +80,9 @@ if(NOT BPB_DEP_VERIFY_RESULT EQUAL 0)
 endif()
 add_custom_target(bp_verify_dependencies COMMAND ${BPB_DEP_VERIFY_COMMAND} VERBATIM)
 
-file(GLOB SRC *.cpp *.c  "imgui/*.cpp" "imgui/misc/cpp/*.cpp"  "imgui/misc/freetype/*.cpp"   "ImgWindow/*.cpp")
+file(GLOB SRC *.cpp *.c  "imgui/*.cpp" "imgui/misc/cpp/*.cpp"   "ImgWindow/*.cpp")
 list(REMOVE_ITEM SRC "${CMAKE_CURRENT_SOURCE_DIR}/airport_cache_manifest.c")
-file(GLOB HDR "*.h" "imgui/*.h" "imgui/misc/cpp/*.h" "imgui/misc/freetype/*.h"  "ImgWindow/*.h"  "Font/*.h")
+file(GLOB HDR "*.h" "imgui/*.h" "imgui/misc/cpp/*.h"  "ImgWindow/*.h"  "Font/*.h")
 
 set(ALL_SRC ${SRC} ${HDR})
 list(SORT ALL_SRC)

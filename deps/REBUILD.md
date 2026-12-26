@@ -5,7 +5,7 @@
 `manifest` separately hashes every copied installed header/archive and every
 source/patch input. The acquisition origin of these exact bytes is the local
 reference checkout `2b10d83b78b8dc6f9a8e94bcfea0d4d3c9b85413`, not a fresh
-upstream download. The source tarballs, patches and GLEW descriptor overlays
+upstream download. The source tarballs, and patches
 are copied under `~/dev/BPB/deps/sources/` with their relative paths intact.
 The upstream projects below identify source families; independently fetched
 upstream archive hashes/signatures are not claimed. Source content hashes
@@ -24,7 +24,6 @@ and binary content hashes are intentionally different kinds of evidence.
 | [curl](https://curl.se/) | 8.13.0 | `curl/curl-8.13.0.tar.bz2` | curl license, `COPYING` | none |
 | [OpenSSL](https://www.openssl.org/) | 3.5.0 | `ssl/openssl-3.5.0.tar.bz2` | Apache-2.0, `LICENSE.txt` | `atexit.patch` |
 | [zlib](https://zlib.net/) | 1.3.1 | `zlib/zlib-1.3.1.tar.gz` | zlib license, `LICENSE` | none |
-| [GLEW](https://glew.sourceforge.net/) MX with GL 4.6 overlay | 1.13.0 | `glew/glew-1.13.0.tar.bz2` | BSD/MIT/Khronos notices, `LICENSE.txt` | `auto/` descriptors, `opengl_4.6.patch`, `cmdline_flags.patch`; `ld.patch` Linux/Win or `ctx_funcs_1.patch`, `ctx_funcs_2.patch` Mac |
 | [cglm](https://github.com/recp/cglm) | 0.7.9 | `cglm/cglm-0.7.9.tar.bz2` | MIT, `LICENSE` | none; header-only |
 | [X-Plane SDK](https://developer.x-plane.com/sdk/) | 4.1.1 (2024-10-10) | `sdk/4.1.1/` exact existing extracted files | `license.txt` | none; P0 digest `5f0aa29b94ff173e56ca93aec1070f8ab962e268717bbeaaf25360d867682c2a` |
 | [mingw-std-threads](https://github.com/meganz/mingw-std-threads) | Git submodule pin `6c2061b7da41d6aa1b2162ff4383ec3ece864bc6` recorded in reference tree | `headers/mingw-std-threads/` pinned headers, CMake generator | BSD-2-Clause, `LICENSE` | no new changes |
@@ -33,7 +32,7 @@ and binary content hashes are intentionally different kinds of evidence.
 The SDK ZIP itself is not present in the reference; this is a byte-for-byte
 pin of its extracted C development inputs, not an independently authenticated
 SDK archive. OpenAL 1.19.1, the alternate visibility patch, FreeType DLL
-export patch and GLEW DLL patch are not part of this static build recipe.
+export patch are not part of this static build recipe.
 Read license files in locked tarballs; no distribution or license clearance
 is implied. In particular retain OpenAL complete corresponding source and
 patches, and qualify static LGPL relinking obligations before release. BPB
@@ -62,8 +61,7 @@ Native Mac toolchain observed: Xcode 27.3 (27C47), AppleClang 21.0.0,
 target arm64-apple-darwin27.2.0, CMake 4.1.2. Use explicit
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The reference
 autoconf recipe requested minimum 10.9 universal (arm64 effective minimum
-can be higher); OpenSSL requested 11.0, Curl/OpenAL CMake requested 10.13,
-GLEW per-slice 10.9. These are configuration inputs, not a guarantee of
+can be higher); OpenSSL requested 11.0, Curl/OpenAL CMake requested 10.13. These are configuration inputs, not a guarantee of
 the deployed macOS minimum. Product minimum/ABI differences remain a gate.
 
 ## Source reconstruction recipe (OpenSSL executed in P5; other owners pending)
@@ -164,21 +162,6 @@ hidden C/C++ visibility, `ALSOFT_INSTALL=OFF`; copy build `libOpenAL32.a`
 and source `include/AL` into the scratch install. Actual Win backends:
 DSound, WASAPI, winmm, wave. Run ordinary build/install for Unix with
 `CMAKE_INSTALL_PREFIX=$R/openal`.
-
-**GLEW-MX:** overlay `sources/glew/auto` onto the extracted tar's `auto`
-(do not replace its existing descriptors). Apply `opengl_4.6.patch`,
-`cmdline_flags.patch`; Linux/Win apply `ld.patch`, Mac apply `ctx_funcs_1.patch`
-before code generation. Export `PERL_USE_UNSAFE_INC=1` for the older Perl
-generator. Pass `GLEW_NO_GLU=-DGLEW_NO_GLU`, `GLEW_PREFIX` and `GLEW_DEST`
-pointing to the fresh install, `CFLAGS.CMDLINE=-fvisibility=hidden`; for Win
-`SYSTEM=linux-mingw64 HOST=x86_64-w64-mingw32`; for Mac each slice separately
-append `-mmacosx-version-min=10.9 -arch <slice>` to `CFLAGS.CMDLINE` and
-pass the same flags via `LDFLAGS.CMDLINE`. Run `make <flags> extensions`
-(patched no-network registry rule), apply `ctx_funcs_2.patch` on Mac **after**
-generation, then `make <flags> -jN glew.lib.mx` and `make <flags> install.mx`.
-Use only `libGLEWmx.a` (`libglew32mx.a` on Win, lib64 source install on Linux)
-and `include/GL`; Mac merge fresh slices with `lipo -create` and compare
-headers. No shared libraries, no driver/runtime changes.
 
 Rebuild qualification still requires inspecting the regenerated config/flags,
 checking archive/SDK architecture and symbols, comparing generated headers,

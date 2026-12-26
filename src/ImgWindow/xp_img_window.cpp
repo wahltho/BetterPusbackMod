@@ -20,6 +20,7 @@
 */
 
 #include "xp_img_window.h"
+#include "bp_panel.h"
 #include "xplane.h"
 #include "support/base.h"
 
@@ -164,6 +165,8 @@ XPImgWindow::XPImgWindow(WndMode _mode, WndStyle _style, WndRect _initPos) :
 	wndStyle(_style),
 	rectFloat(_initPos),
 	mIsVREnabled("sim/graphics/VR/enabled") {
+	if (!HasWindow())
+		return;
 	// Disable reading/writing of "imgui.ini"
 	ImGuiIO& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
@@ -261,7 +264,7 @@ WndRect XPImgWindow::GetCurrentWindowGeometry() const {
 
 // Loose keyboard foucs, ie. return focus to X-Plane proper, if I have it now
 bool XPImgWindow::ReturnKeyboardFocus() {
-	if (XPLMHasKeyboardFocus(GetWindowId())) {
+	if (HasWindow() && XPLMHasKeyboardFocus(GetWindowId())) {
 		XPLMTakeKeyboardFocus(0);
 		return true;
 	}
@@ -286,22 +289,26 @@ float XPImgWindow::cbChangeWndMode(float, float, int, void* inRefcon) {
 }
 
 bool XPImgWindowInit() {
-		if (!ImgWindow::sFontAtlas)
-			ImgWindow::sFontAtlas = std::make_shared<ImgFontAtlas>();
+    if (!ImgWindow::sFontAtlas)
+        ImgWindow::sFontAtlas = std::make_shared<ImgFontAtlas>();
 
-	
-	if (!ImgWindow::sFontAtlas->AddFontFromFileTTF((GetXPlanePath() + WND_STANDARD_FONT).c_str(), WND_FONT_SIZE, nullptr,ImgWindow::sFontAtlas->getAtlas()->GetGlyphRangesCyrillic())) {
-		logMsg(BP_FATAL_LOG "%s %s", FATAL_COULD_NOT_LOAD_FONT, WND_STANDARD_FONT);
-		return false;
-	}
+    auto &atlas = *ImgWindow::sFontAtlas;
+    ImFontConfig file_config;
+    // At plugin startup there is no ImGui context for the error logger.
+    file_config.Flags |= ImFontFlags_NoLoadError;
+    if (!atlas.AddFontFromFileTTF((GetXPlanePath() + WND_STANDARD_FONT).c_str(),
+        WND_FONT_SIZE, &file_config, atlas.getAtlas()->GetGlyphRangesCyrillic())) {
+        logMsg(BP_FATAL_LOG "%s %s", FATAL_COULD_NOT_LOAD_FONT, WND_STANDARD_FONT);
+        return false;
+    }
 
-
-	ImgWindow::fontChinese = ImgWindow::sFontAtlas->AddFontFromFileTTF((GetXPlanePath() + CN_WND_STANDARD_FONT).c_str(), WND_FONT_SIZE, nullptr,ImgWindow::sFontAtlas->getAtlas()->GetGlyphRangesChineseFull());
-	if (!ImgWindow::fontChinese) {
-	// if (!ImgWindow::sFontAtlas->AddFontFromFileTTF((GetXPlanePath() + CN_WND_STANDARD_FONT).c_str(), WND_FONT_SIZE, nullptr,ImgWindow::sFontAtlas->getAtlas()->GetGlyphRangesChineseFull())) {
-		logMsg(BP_FATAL_LOG "%s %s", FATAL_COULD_NOT_LOAD_FONT, CN_WND_STANDARD_FONT);
-		return false;
-	}
+    ImgWindow::fontChinese = atlas.AddFontFromFileTTF(
+        (GetXPlanePath() + CN_WND_STANDARD_FONT).c_str(), WND_FONT_SIZE,
+        &file_config, atlas.getAtlas()->GetGlyphRangesChineseFull());
+    if (!ImgWindow::fontChinese) {
+        logMsg(BP_FATAL_LOG "%s %s", FATAL_COULD_NOT_LOAD_FONT, CN_WND_STANDARD_FONT);
+        return false;
+    }
 
 	ImFontConfig config;
 	config.MergeMode = true;
@@ -312,7 +319,7 @@ bool XPImgWindowInit() {
 	builder.AddText(ICON_FA_HEADSET);
 	builder.AddText(ICON_FA_INFO);
 
- 
+
 	builder.BuildRanges(&icon_ranges);
 
 	if (!ImgWindow::sFontAtlas->AddFontFromMemoryCompressedTTF(
@@ -323,12 +330,14 @@ bool XPImgWindowInit() {
 		icon_ranges.Data)) {
 		logMsg(BP_ERROR_LOG "%s", WARN_NOT_LOADED_ICON_FONT);
 	}
- 
 
-	return true;
+
+    bp_panel_set_fonts(ImgWindow::sFontAtlas->getAtlas(), ImgWindow::fontChinese);
+    return true;
 }
 
 void XPImgWindowCleanup() {
+    bp_panel_set_fonts(nullptr, nullptr);
 	ImgWindow::sFontAtlas.reset();
 	ImgWindow::fontChinese = nullptr;
 }

@@ -190,6 +190,8 @@ typedef enum {
 void bp_nosewheel_status_enable(void);
 void bp_nosewheel_status_invalidate(bp_nosewheel_status_reason_t reason);
 
+bool_t bp_legacy_icons_enable(void);
+void bp_legacy_icons_disable(void);
 bool_t bp_init(void);
 
 void bp_fini(void);

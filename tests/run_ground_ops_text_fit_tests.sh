@@ -20,7 +20,7 @@ if [ "$(uname)" = Darwin ]; then
     # plugin's warning policy and tolerate the newer Clang SDK diagnostic.
     host_flags="-Wno-nontrivial-memcall -Wno-uninitialized-const-pointer"
 fi
-c++ -std=c++11 -O1 -Wall -Wextra -Werror $host_flags -I"$repo_dir/src" -I"$repo_dir/src/imgui" \
+c++ -std=c++17 -O1 -Wall -Wextra -Werror $host_flags -I"$repo_dir/src" -I"$repo_dir/src/imgui" \
     "$test_dir/ground_ops_text_fit_test.cpp" "$test_root/state.o" \
     "$test_root/intl_test_stub.o" \
     "$repo_dir/src/imgui/imgui.cpp" "$repo_dir/src/imgui/imgui_draw.cpp" \
