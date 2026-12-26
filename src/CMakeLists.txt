@@ -18,6 +18,10 @@ cmake_minimum_required(VERSION 3.16)
 project(bp)
 
 set(CMAKE_CXX_STANDARD 17)
+# Keep DynaXPLM's cached function pointers local to this plugin.
+set_source_files_properties(bp_panel.cpp PROPERTIES COMPILE_OPTIONS "-fvisibility=hidden")
+# BPB does not launch external URLs or files through ImGui.
+set_source_files_properties(imgui/imgui.cpp PROPERTIES COMPILE_DEFINITIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 set(CMAKE_C_STANDARD 11)
 
 option(BP_EMULATE_MAC_UI_SCALE

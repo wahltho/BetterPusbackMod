@@ -227,7 +227,7 @@ GetTempFileNameW GetTempPathW GetTickCount GetTimeZoneInformation GetVersion Glo
 GlobalLock GlobalUnlock InitializeConditionVariable InitializeCriticalSection
 InitializeCriticalSectionAndSpinCount IsDBCSLeadByteEx IsDebuggerPresent LeaveCriticalSection
 LoadLibraryA LoadLibraryW LocalFree LockFileEx MoveFileExA MoveFileExW MultiByteToWideChar
-OutputDebugStringW QueryPerformanceCounter QueryPerformanceFrequency RaiseException ReadConsoleA
+OutputDebugStringA OutputDebugStringW QueryPerformanceCounter QueryPerformanceFrequency RaiseException ReadConsoleA
 ReadConsoleW ReadFile ReleaseMutex ReleaseSemaphore RemoveDirectoryW ReplaceFileA ReplaceFileW
 ResetEvent RtlCaptureContext RtlCaptureStackBackTrace RtlLookupFunctionEntry RtlUnwindEx
 RtlVirtualUnwind SetConsoleMode SetEvent SetFilePointerEx SetLastError SetThreadPriority Sleep
@@ -256,7 +256,7 @@ PropVariantClear StringFromCLSID
 [psapi.dll]
 EnumProcessModules GetModuleInformation
 [shell32.dll]
-SHGetSpecialFolderPathW ShellExecuteA
+SHGetSpecialFolderPathW
 [user32.dll]
 CloseClipboard CreateWindowExA DefWindowProcA DestroyWindow EmptyClipboard GetClipboardData GetDC
 GetForegroundWindow GetProcessWindowStation GetUserObjectInformationW MessageBoxW OpenClipboard
@@ -518,7 +518,8 @@ MAC_INSTALL_NAMES = {
                     "ApplicationServices", "CoreServices")},
 }
 # Last three framework additions are explicit P5 native framework links.
-MAC_ADDITIONS = {("libSystem", "_exp2"), ("libSystem", "_strncat")}
+MAC_ADDITIONS = {("libSystem", "_exp2"), ("libSystem", "_strncat"),
+                 ("<weak-def-coalesce>", "__ZNSt3__119piecewise_constructE")}
 PRIVATE_PREFIXES = ("bpb_", "bp_", "lacf_", "acfutils_", "avl_", "list_",
                     "dr_", "fdr_", "dcr_", "conf_", "wav_", "audio_",
                     "crc64_", "intl_", "geo_", "glew_", "minimp3_")
