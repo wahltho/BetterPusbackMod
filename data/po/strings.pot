@@ -1457,3 +1457,7 @@ msgstr  ""
 #: src/xplane.c
 msgid   "Airport cache ready"
 msgstr  ""
+
+#: src/xplane.c
+msgid   "Could not open the pushback planner"
+msgstr  ""
