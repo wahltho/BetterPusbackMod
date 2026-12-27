@@ -220,6 +220,9 @@ def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
         roots += ["automatic_push_speed_limits"]
     else:
         roots += ["stopping_alignment"]
+        if steering_fixed:
+            roots += ["fast_brake_handoff_active", "fast_brake_handoff_ready",
+                      "pb_step_stopped"]
         if traced:
             roots += ["trace_read_gear_contact"]
         roots += [n for n in re.findall(pattern, bp, re.M) if n.startswith(

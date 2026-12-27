@@ -11,6 +11,7 @@ import run_pushback_speed_tests as fixture
 from trace_source import without_trace
 from manual_towbar_source import without_manual_towbar
 from plan_retention_source import without_plan_retention
+from terminal_crawl_source import without_terminal_crawl
 
 repo = Path(__file__).resolve().parents[1]
 source = without_trace((repo / "src/bp.c").read_text())
@@ -21,7 +22,7 @@ for path in ("src/bp.c", "src/towbar_kinematics.h"):
     assert without_manual_towbar(path, current) == original, path
 for name in ("pbrake_is_set", "brakes_set", "motion_factor",
              "towbar_limit_speed", "pb_step_stopping", "motion_prepare_frame"):
-    assert fixture.function(source, name) == fixture.function(without_trace(base), name), name
+    assert fixture.function(without_terminal_crawl("bp.c", source), name) == fixture.function(without_trace(base), name), name
 force = fixture.function(source, "push_at_speed")
 start = force.index("/* BP_TOWBAR_BEGIN */\n    /* towbar_update runs")
 end = force.index("    bp_telem.command_active", start)
