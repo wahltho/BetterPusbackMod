@@ -8,7 +8,7 @@ import tempfile
 import sys
 from functools import partial
 from pathlib import Path
-from trace_source import without_trace
+from trace_source import without_trace, without_gear_trace
 from legacy_route_source import with_legacy_pose_limits
 from upstream_reload_source import with_ground_check_reload_fix
 from route_projection_source import without_route_projection
@@ -67,6 +67,8 @@ def source(file, ref=None, traced=False, historical=False):
             text = reverse_p5(file, text)
         else:
             text = without_native_panel(file, text)
+            if not traced:
+                text = without_gear_trace(file, text)
         text = without_towbar(without_route_feasibility(file, text))
         return text if traced else without_trace(text)
     return subprocess.check_output(["git", "show", f"{ref}:src/{file}"],
@@ -218,6 +220,8 @@ def prepare(temp, ref, seeded, steering_fixed=True, traced=False):
         roots += ["automatic_push_speed_limits"]
     else:
         roots += ["stopping_alignment"]
+        if traced:
+            roots += ["trace_read_gear_contact"]
         roots += [n for n in re.findall(pattern, bp, re.M) if n.startswith(
             ("motion_", "bp_motion_", "turn_nosewheel_fast", "push_at_speed_fast"))]
     tug_names = "tug_run tug_set_pos tug_set_steering tug_lift_wall_off tug_is_stopped".split()

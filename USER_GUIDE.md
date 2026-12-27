@@ -404,9 +404,17 @@ The normal pushback workflow uses simulator-local aircraft, airport, and weather
 context and remains usable offline. Ground Operations shows the source and
 freshness of the displayed context.
 
-Runtime telemetry recording is disabled in normal release builds. Diagnostic
-builds can enable bounded per-operation CSV telemetry for troubleshooting. Such
-files remain local unless the user deliberately shares them.
+Runtime tracing is off by default. Set `bp/diagnostics/trace_enabled` to 1
+before pushback and back to 0 to stop recording. The bounded CSV files remain
+local in `Output/BetterPushback/telemetry`.
+
+Trace schema 2 records the gear contact array (slots 0-9), the selected nose
+gear index, leg length, tire deflection and vertical load at frame start.
+The `guard`, `towbar` and `force` columns describe the controller's actual
+contact checks: number of reads, number of failed reads and the first value
+other than 1, or 1 if all valid reads showed contact. Empty fields mean no
+valid sample. Pitch moment and tug weight force refer to the last BPB force
+write in the frame.
 
 When reporting a problem, include the X-Plane version, operating system,
 aircraft, airport and stand, display arrangement, the exact workflow step, and

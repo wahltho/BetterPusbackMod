@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from native_panel_source import without_native_panel
+from trace_source import without_gear_trace
 
 DELTA = json.loads(Path(__file__).with_name("manual_towbar_delta.json").read_text())
 PLANNER_SHUTDOWN = {
@@ -15,6 +16,7 @@ PLANNER_SHUTDOWN = {
 
 
 def without_manual_towbar(path, source):
+    source = without_gear_trace(path, source)
     source = without_native_panel(path, source)
     key = "src/" + Path(path).name
     if key in PLANNER_SHUTDOWN:
