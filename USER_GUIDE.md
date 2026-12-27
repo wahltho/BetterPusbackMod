@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.24`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.25`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -251,6 +251,8 @@ It also applies to automatic Emergency Tow, but not manual towing, tug
 approach/departure, lifting or disconnect. Parking-brake checks and the
 handoff are unchanged. The factor applies to driving, not waiting for
 clearance or the pilot. Grip and braking distance can limit the time saved.
+At 2x, a towbarless tug already crawling at the end of a straight uses a
+low speed to center the steering instead of accelerating again.
 Normal (1x) uses the original driving path. After upgrading from the earlier
 cruise-speed option, choose the new speed explicitly; its default is Normal.
 
