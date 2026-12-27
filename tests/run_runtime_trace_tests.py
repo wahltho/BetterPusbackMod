@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 from p5_product_projection import reverse_p5
-from trace_source import without_trace, without_gear_trace
+from trace_source import without_trace, without_gear_trace, without_runtime_optimizations
 from run_pushback_speed_tests import definitions
 from towbar_source import without_towbar
 from route_feasibility_source import without_route_feasibility
@@ -33,6 +33,11 @@ def run_test(binary, *paths, env=None):
     subprocess.run([*runner, str(binary), *args], check=True, env=env)
 
 
+for name in ("bp.c", "cfg.cpp"):
+    current = (repo / "src" / name).read_text()
+    baseline = subprocess.check_output(["git", "show", f"d743b4b:src/{name}"],
+                                       cwd=repo, text=True)
+    assert without_runtime_optimizations(name, current) == baseline, name
 for name in ("bp.c", "trace.cpp", "trace.h"):
     current = (repo / "src" / name).read_text()
     baseline = subprocess.check_output(["git", "show", f"65b2f00:src/{name}"],
@@ -58,7 +63,8 @@ for name in ("fast_brake_handoff.h", "tug.c", "driving.h", "pushback_motion_forc
 with tempfile.TemporaryDirectory(prefix="bpb-trace-", dir=os.environ.get("TMPDIR")) as tmp:
     tmp = Path(tmp)
     (tmp / "gear_trace.inc").write_text(definitions(
-        (repo / "src/bp.c").read_text(), ["trace_gear_snapshot", "trace_read_gear_contact"]))
+        (repo / "src/bp.c").read_text(),
+        ["trace_gear_snapshot", "trace_gear_steer", "trace_read_gear_contact"]))
     modes = [("normal", [])]
     if not windows:
         modes.append(("asan", ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]))

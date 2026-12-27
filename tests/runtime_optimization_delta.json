@@ -1,0 +1,110 @@
+{
+  "bp.c": [
+    [
+      "        o->nose_gear_leg_m = value;\n    static dr_t deflection, load;\n    if (dr_find(&deflection, \"sim/flightmodel2/gear/tire_vertical_deflection_mtr\") &&\n        dr_getvf32(&deflection, &value, nw, 1) == 1)\n        o->nose_gear_deflection_m = value;\n    if (dr_find(&load, \"sim/flightmodel2/gear/tire_vertical_force_n_mtr\") &&\n        dr_getvf32(&load, &value, nw, 1) == 1)\n        o->nose_gear_vertical_force_n = value;\n}\n\nstatic void\ntrace_begin_frame(void)\n",
+      "        o->nose_gear_leg_m = value;\n    static dr_t deflection, load;\n    static bool_t have_deflection, have_load;\n    // Built-in simulator refs are stable. Retry only the unavailable ones.\n    if (!have_deflection)\n        have_deflection = dr_find(&deflection,\n            \"sim/flightmodel2/gear/tire_vertical_deflection_mtr\");\n    if (have_deflection && dr_getvf32(&deflection, &value, nw, 1) == 1)\n        o->nose_gear_deflection_m = value;\n    if (!have_load)\n        have_load = dr_find(&load,\n            \"sim/flightmodel2/gear/tire_vertical_force_n_mtr\");\n    if (have_load && dr_getvf32(&load, &value, nw, 1) == 1)\n        o->nose_gear_vertical_force_n = value;\n}\n\nstatic void\ntrace_gear_steer(bp_trace_observation_t *o)\n{\n    static dr_t actual;\n    static bool_t found;\n    if (!found)\n        found = dr_find(&actual, \"sim/flightmodel2/gear/tire_steer_actual_deg\");\n    if (found)\n        dr_getvf(&actual, &o->nosewheel_actual_deg, bp.acf.nw_i, 1);\n}\n\nstatic void\ntrace_begin_frame(void)\n"
+    ],
+    [
+      "    s.nosewheel_steer_deg = NAN;\n    dr_getvf(&drs.tire_steer_cmd, &s.nosewheel_steer_deg, bp.acf.nw_i, 1);\n    static dr_t actual;\n    if (dr_find(&actual, \"sim/flightmodel2/gear/tire_steer_actual_deg\"))\n        dr_getvf(&actual, &o->nosewheel_actual_deg, bp.acf.nw_i, 1);\n    s.route_steer_cmd_deg = bp_telem.route_steer_cmd_deg;\n    s.nosewheel_steer_request_deg = bp_telem.nosewheel_steer_request_deg;\n",
+      "    s.nosewheel_steer_deg = NAN;\n    dr_getvf(&drs.tire_steer_cmd, &s.nosewheel_steer_deg, bp.acf.nw_i, 1);\n    trace_gear_steer(o);\n    s.route_steer_cmd_deg = bp_telem.route_steer_cmd_deg;\n    s.nosewheel_steer_request_deg = bp_telem.nosewheel_steer_request_deg;\n"
+    ]
+  ],
+  "cfg.cpp": [
+    [
+      "\nstatic bool_t inited = B_FALSE;\nbool_t setup_view_callback_is_alive = B_FALSE;\n\n",
+      "\nstatic bool_t inited = B_FALSE;\n// Some widgets update bp_conf immediately. Keep their pending reload across\n// window close/reopen until the plugin has actually read the settings again.\nstatic bool_t preferences_reload_required = B_FALSE;\nbool_t setup_view_callback_is_alive = B_FALSE;\n\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&language_list)) {\n          conf_set_str(bp_conf, \"lang\",\n                       language_list.combo_list[language_list.selected].value);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&language_list)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_str(bp_conf, \"lang\",\n                       language_list.combo_list[language_list.selected].value);\n"
+    ],
+    [
+      "              bp_interface_mode_normalize(pushback_interface_list.selected);\n          if (bp_set_interface_mode(requested)) {\n            pushback_interface_mode = requested;\n          } else {\n",
+      "              bp_interface_mode_normalize(pushback_interface_list.selected);\n          if (bp_set_interface_mode(requested)) {\n            preferences_reload_required = B_TRUE;\n            pushback_interface_mode = requested;\n          } else {\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&crew_lang_list)) {\n          conf_set_i(bp_conf, \"lang_pref\", crew_lang_list.selected);\n        }\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&crew_lang_list)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_i(bp_conf, \"lang_pref\", crew_lang_list.selected);\n        }\n"
+    ],
+    [
+      "          ImGui::SetNextItemWidth(combowithWidth);\n          if (comboList(&monitor_list)) {\n            conf_set_i(bp_conf, \"monitor_id\", monitor_list.selected - 1);\n          }\n",
+      "          ImGui::SetNextItemWidth(combowithWidth);\n          if (comboList(&monitor_list)) {\n            preferences_reload_required = B_TRUE;\n            conf_set_i(bp_conf, \"monitor_id\", monitor_list.selected - 1);\n          }\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##disco_when_done_cbox\",\n                            (bool *)&disco_when_done)) {\n          conf_set_b_per_acf((char *)\"disco_when_done\", disco_when_done);\n        }\n",
+      "        if (ImGui::Checkbox(\"##disco_when_done_cbox\",\n                            (bool *)&disco_when_done)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_b_per_acf((char *)\"disco_when_done\", disco_when_done);\n        }\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##ignore_check_park_cbox\",\n                            (bool *)&ignore_park_brake)) {\n          conf_set_b_per_acf((char *)\"ignore_park_brake\", ignore_park_brake);\n        }\n",
+      "        if (ImGui::Checkbox(\"##ignore_check_park_cbox\",\n                            (bool *)&ignore_park_brake)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_b_per_acf((char *)\"ignore_park_brake\", ignore_park_brake);\n        }\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&doors_check_list)) {\n          conf_set_i_per_acf((char *)\"doors_check\", doors_check_list.selected);\n        }\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&doors_check_list)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_i_per_acf((char *)\"doors_check\", doors_check_list.selected);\n        }\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##hide_magic_squares_cbox\",\n                            (bool *)&hide_magic_squares)) {\n          conf_set_b_per_acf((char *)\"hide_magic_squares\", hide_magic_squares);\n        }\n",
+      "        if (ImGui::Checkbox(\"##hide_magic_squares_cbox\",\n                            (bool *)&hide_magic_squares)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_b_per_acf((char *)\"hide_magic_squares\", hide_magic_squares);\n        }\n"
+    ],
+    [
+      "        if (ImGui::SliderInt(\"##magic_position\", &magic_squares_height, 20, 80,\n                             \"%d %%\", ImGuiSliderFlags_AlwaysClamp)) {\n          conf_set_i_per_acf((char *)\"magic_squares_height\",\n                             magic_squares_height);\n",
+      "        if (ImGui::SliderInt(\"##magic_position\", &magic_squares_height, 20, 80,\n                             \"%d %%\", ImGuiSliderFlags_AlwaysClamp)) {\n          preferences_reload_required = B_TRUE;\n          conf_set_i_per_acf((char *)\"magic_squares_height\",\n                             magic_squares_height);\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&plg_acf_list)) {\n          if (plg_acf_list.selected == 0) {\n            conf_set_str_per_acf((char *)\"plg_acf_to_exclude\", NULL);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&plg_acf_list)) {\n          preferences_reload_required = B_TRUE;\n          if (plg_acf_list.selected == 0) {\n            conf_set_str_per_acf((char *)\"plg_acf_to_exclude\", NULL);\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&hide_magic_squares_global_list)) {\n          (void)conf_set_i(bp_conf, \"hide_magic_squares_global\",\n                           hide_magic_squares_global_list.selected);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&hide_magic_squares_global_list)) {\n          preferences_reload_required = B_TRUE;\n          (void)conf_set_i(bp_conf, \"hide_magic_squares_global\",\n                           hide_magic_squares_global_list.selected);\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##display_marshaller\",\n                            (bool *)&display_marshaller)) {\n          (void)conf_set_b(bp_conf, \"display_marshaller\", display_marshaller);\n        }\n",
+      "        if (ImGui::Checkbox(\"##display_marshaller\",\n                            (bool *)&display_marshaller)) {\n          preferences_reload_required = B_TRUE;\n          (void)conf_set_b(bp_conf, \"display_marshaller\", display_marshaller);\n        }\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##always_connect_cbox\",\n                            (bool *)&always_connect_tug_first)) {\n          (void)conf_set_b(bp_conf, \"always_connect_tug_first\",\n                           always_connect_tug_first);\n",
+      "        if (ImGui::Checkbox(\"##always_connect_cbox\",\n                            (bool *)&always_connect_tug_first)) {\n          preferences_reload_required = B_TRUE;\n          (void)conf_set_b(bp_conf, \"always_connect_tug_first\",\n                           always_connect_tug_first);\n"
+    ],
+    [
+      "        if (ImGui::Checkbox(\"##tug_starts_next_plane\",\n                            (bool *)&tug_starts_next_plane)) {\n          (void)conf_set_b(bp_conf, \"tug_starts_next_plane\",\n                           tug_starts_next_plane);\n",
+      "        if (ImGui::Checkbox(\"##tug_starts_next_plane\",\n                            (bool *)&tug_starts_next_plane)) {\n          preferences_reload_required = B_TRUE;\n          (void)conf_set_b(bp_conf, \"tug_starts_next_plane\",\n                           tug_starts_next_plane);\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&plg_list)) {\n          if (plg_list.selected == 0) {\n            conf_set_str(bp_conf, \"plg_to_exclude\", NULL);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&plg_list)) {\n          preferences_reload_required = B_TRUE;\n          if (plg_list.selected == 0) {\n            conf_set_str(bp_conf, \"plg_to_exclude\", NULL);\n"
+    ],
+    [
+      "          if (ImGui::Checkbox(\"##hide_xp11_tug_cbox\", (bool *)&hide_)) {\n            hide_ = !hide_;\n            conf_set_b(bp_conf, \"dont_hide_xp11_tug\", hide_);\n          }\n",
+      "          if (ImGui::Checkbox(\"##hide_xp11_tug_cbox\", (bool *)&hide_)) {\n            hide_ = !hide_;\n            preferences_reload_required = B_TRUE;\n            conf_set_b(bp_conf, \"dont_hide_xp11_tug\", hide_);\n          }\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&radio_device_list)) {\n          if (radio_device_list.selected == 0) {\n            conf_set_str(bp_conf, \"radio_device\", NULL);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&radio_device_list)) {\n          preferences_reload_required = B_TRUE;\n          if (radio_device_list.selected == 0) {\n            conf_set_str(bp_conf, \"radio_device\", NULL);\n"
+    ],
+    [
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&sound_device_list)) {\n          if (sound_device_list.selected == 0) {\n            conf_set_str(bp_conf, \"sound_device\", NULL);\n",
+      "        ImGui::SetNextItemWidth(combowithWidth);\n        if (comboList(&sound_device_list)) {\n          preferences_reload_required = B_TRUE;\n          if (sound_device_list.selected == 0) {\n            conf_set_str(bp_conf, \"sound_device\", NULL);\n"
+    ],
+    [
+      "  if (!preferences_save_allowed(save_disabled))\n    return;\n  SetVisible(B_FALSE);\n  (void)conf_set_b(bp_conf, \"legacy_route_recall\", legacy_routes);\n  (void)conf_set_b(bp_conf, \"fast_ground_handling\", fast_ground_handling);\n",
+      "  if (!preferences_save_allowed(save_disabled))\n    return;\n  (void)conf_set_b(bp_conf, \"legacy_route_recall\", legacy_routes);\n  (void)conf_set_b(bp_conf, \"fast_ground_handling\", fast_ground_handling);\n"
+    ],
+    [
+      "        tug_model.empty() ? NULL : tug_model.c_str());\n/* BP_TUG_SELECTION_END */\n  (void)bp_conf_save();\n  set_pref_widget_status(B_FALSE);\n  bp_sched_reload();\n}\n\n",
+      "        tug_model.empty() ? NULL : tug_model.c_str());\n/* BP_TUG_SELECTION_END */\n  if (!bp_conf_save())\n    return;\n  SetVisible(B_FALSE);\n  set_pref_widget_status(B_FALSE);\n  if (preferences_reload_required)\n    bp_sched_reload();\n}\n\n"
+    ],
+    [
+      "\n  inited = B_TRUE;\n\n  fdr_find(&drs.fov_h_deg, \"sim/graphics/view/field_of_view_horizontal_deg\");\n",
+      "\n  inited = B_TRUE;\n  preferences_reload_required = B_FALSE;\n\n  fdr_find(&drs.fov_h_deg, \"sim/graphics/view/field_of_view_horizontal_deg\");\n"
+    ],
+    [
+      "\n  if (fp != NULL) {\n    if (conf_write(bp_conf, fp)) {\n      logMsg(BP_INFO_LOG \"Write config file %s\", path);\n      res = B_TRUE;\n",
+      "\n  if (fp != NULL) {\n    const bool_t written = conf_write(bp_conf, fp);\n    const int close_result = fclose(fp);\n    if (written && close_result == 0) {\n      logMsg(BP_INFO_LOG \"Write config file %s\", path);\n      res = B_TRUE;\n"
+    ],
+    [
+      "             strerror(errno));\n    }\n    fclose(fp);\n  }\n\n",
+      "             strerror(errno));\n    }\n  } else {\n    logMsg(BP_ERROR_LOG \"Cannot open configuration %s: %s\", path, strerror(errno));\n  }\n\n"
+    ]
+  ]
+}

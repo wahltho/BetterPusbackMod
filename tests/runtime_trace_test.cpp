@@ -9,7 +9,8 @@
 #include <cstdlib>
 
 // Exercise the real producer with a non-zero nose gear index and a short array.
-enum dr_t { CONTACT, LEG, DEFLECTION, LOAD };
+enum dr_t { CONTACT, LEG, DEFLECTION, LOAD, STEER };
+static int lookups, steer_lookups;
 static struct { dr_t gear_on_ground, leg_len; } drs = {CONTACT, LEG};
 static struct { struct { int nw_i; } acf; } bp = {{3}};
 static int dr_getvi(const dr_t *dr, int *values, int index, int count)
@@ -26,10 +27,16 @@ static int dr_getvi(const dr_t *dr, int *values, int index, int count)
 }
 static bool dr_find(dr_t *dr, const char *path)
 {
+    ++lookups;
     if (!std::strcmp(path, "sim/flightmodel2/gear/tire_vertical_deflection_mtr"))
         *dr = DEFLECTION;
     else if (!std::strcmp(path, "sim/flightmodel2/gear/tire_vertical_force_n_mtr"))
         *dr = LOAD;
+    else if (!std::strcmp(path, "sim/flightmodel2/gear/tire_steer_actual_deg")) {
+        if (++steer_lookups == 1)
+            return false;
+        *dr = STEER;
+    }
     else
         return false;
     return true;
@@ -42,6 +49,11 @@ static int dr_getvf32(const dr_t *dr, float *value, int index, int count)
     else if (*dr == LOAD) *value = 5000;
     else return 0;
     return 1;
+}
+static void dr_getvf(const dr_t *dr, double *value, int index, int count)
+{
+    assert(*dr == STEER && index == 3 && count == 1);
+    *value = 12.5;
 }
 #include "gear_trace.inc"
 
@@ -77,6 +89,10 @@ int main(int argc, char **argv)
         bp_trace_steering(60, .04);
         auto *o = bp_trace_observation();
         trace_gear_snapshot(o);
+        trace_gear_steer(o);
+        assert(lookups == (i == 0 ? 3 : 4));
+        if (i != 0)
+            assert(o->nosewheel_actual_deg == 12.5);
         o->own_pitch_moment = -120;
         o->tug_weight_force_n = 200;
         int contact = 1;

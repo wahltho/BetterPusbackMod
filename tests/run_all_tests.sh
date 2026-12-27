@@ -9,6 +9,7 @@ python3 "$test_dir/p5_product_projection.py"
 python3 "$test_dir/run_support_golden_tests.py" --deps "$deps_dir"
 
 python3 "$test_dir/run_reload_safety_tests.py"
+python3 "$test_dir/run_install_xplane_tests.py"
 python3 "$test_dir/run_aircraft_visibility_tests.py"
 python3 "$test_dir/run_upstream_compat_tests.py"
 python3 "$test_dir/run_runtime_trace_tests.py"

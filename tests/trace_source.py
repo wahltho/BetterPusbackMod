@@ -4,13 +4,22 @@ import re
 from pathlib import Path
 
 
-def without_gear_trace(path, source):
-    """Undo only the reviewed schema-2 additions for the older exact oracles."""
-    changes = json.loads(Path(__file__).with_name("gear_trace_delta.json").read_text())
+def reverse_delta(path, source, filename):
+    changes = json.loads(Path(__file__).with_name(filename).read_text())
     for before, after in reversed(changes.get(Path(path).name, [])):
         assert source.count(after) == 1, (path, after[:90])
         source = source.replace(after, before, 1)
     return source
+
+
+def without_runtime_optimizations(path, source):
+    return reverse_delta(path, source, "runtime_optimization_delta.json")
+
+
+def without_gear_trace(path, source):
+    """Undo only the reviewed changes for the older exact oracles."""
+    source = without_runtime_optimizations(path, source)
+    return reverse_delta(path, source, "gear_trace_delta.json")
 
 
 def without_trace(source):

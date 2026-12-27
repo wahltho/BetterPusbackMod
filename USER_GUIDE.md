@@ -257,6 +257,10 @@ cruise-speed option, choose the new speed explicitly; its default is Normal.
 Saving/reloading preferences is blocked until the operation has fully ended,
 including after Stop while the tug is still disconnecting. A reload request
 that becomes unsafe before execution is discarded, not deferred until later.
+Saving only route recall, Fast Ground Handling, pushback speed or the aircraft's
+tug selection does not reload the plugin or restart the airport cache. These
+settings are read when needed. Changes that require reinitialization, such as
+audio device or parking-brake preferences, still request a guarded reload.
 
 Diagnostic telemetry's existing `effective_max_*_speed_mps` values describe
 longitudinal cruising limits before dynamic limits, not guaranteed actual or

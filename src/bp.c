@@ -1453,12 +1453,29 @@ trace_gear_snapshot(bp_trace_observation_t *o)
     if (dr_getvf32(&drs.leg_len, &value, nw, 1) == 1)
         o->nose_gear_leg_m = value;
     static dr_t deflection, load;
-    if (dr_find(&deflection, "sim/flightmodel2/gear/tire_vertical_deflection_mtr") &&
-        dr_getvf32(&deflection, &value, nw, 1) == 1)
+    static bool_t have_deflection, have_load;
+    // Built-in simulator refs are stable. Retry only the unavailable ones.
+    if (!have_deflection)
+        have_deflection = dr_find(&deflection,
+            "sim/flightmodel2/gear/tire_vertical_deflection_mtr");
+    if (have_deflection && dr_getvf32(&deflection, &value, nw, 1) == 1)
         o->nose_gear_deflection_m = value;
-    if (dr_find(&load, "sim/flightmodel2/gear/tire_vertical_force_n_mtr") &&
-        dr_getvf32(&load, &value, nw, 1) == 1)
+    if (!have_load)
+        have_load = dr_find(&load,
+            "sim/flightmodel2/gear/tire_vertical_force_n_mtr");
+    if (have_load && dr_getvf32(&load, &value, nw, 1) == 1)
         o->nose_gear_vertical_force_n = value;
+}
+
+static void
+trace_gear_steer(bp_trace_observation_t *o)
+{
+    static dr_t actual;
+    static bool_t found;
+    if (!found)
+        found = dr_find(&actual, "sim/flightmodel2/gear/tire_steer_actual_deg");
+    if (found)
+        dr_getvf(&actual, &o->nosewheel_actual_deg, bp.acf.nw_i, 1);
 }
 
 static void
@@ -1529,9 +1546,7 @@ trace_record_frame(void)
     s.tug_steer_deg = bp_ls.tug->cur_steer;
     s.nosewheel_steer_deg = NAN;
     dr_getvf(&drs.tire_steer_cmd, &s.nosewheel_steer_deg, bp.acf.nw_i, 1);
-    static dr_t actual;
-    if (dr_find(&actual, "sim/flightmodel2/gear/tire_steer_actual_deg"))
-        dr_getvf(&actual, &o->nosewheel_actual_deg, bp.acf.nw_i, 1);
+    trace_gear_steer(o);
     s.route_steer_cmd_deg = bp_telem.route_steer_cmd_deg;
     s.nosewheel_steer_request_deg = bp_telem.nosewheel_steer_request_deg;
     s.target_speed_raw_mps = bp_telem.target_speed_raw_mps;

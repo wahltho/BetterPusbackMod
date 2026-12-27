@@ -108,7 +108,8 @@ static bool conf_get_str(int *, const char *key, const char **value) {
 static double saved_factor;
 static void conf_set_d(int *, const char *, double value)
 { saved_factor = value; writes++; }
-static bool bp_conf_save() { saves++; return true; }
+static bool preferences_reload_required, save_success;
+static bool bp_conf_save() { saves++; return save_success; }
 static void bp_nosewheel_status_invalidate(int) { invalidations++; }
 static void bp_priv_disable() {
     assert(cache_shell_enabled);
@@ -165,6 +166,8 @@ static SettingsWindow *setup_window = &window;
 static void reset()
 {
     bp_started = planner_open = pref_active = reload_rqst = false;
+    preferences_reload_required = false;
+    save_success = true;
     interface_mode_change_rqst = legacy_magic_squares_reposition_rqst = false;
     writes = saves = schedules = invalidations = disables = enables = 0;
     hides = repositions = 0;
@@ -223,13 +226,23 @@ int main(int argc, char **argv)
             assert(!writes && !saves && !schedules && !hides);
             assert(pref_active && !reload_rqst);
         } else {
-            assert(writes == 4 && saves == 1 && schedules == 1 && hides == 1);
-            assert(!pref_active && reload_rqst);
-            bp_do_reload(0, 0, 0, NULL);
-            assert(invalidations == 1 && disables == 1 && enables == 1);
-            assert(!reload_rqst);
+            assert(writes == 4 && saves == 1 && !schedules && hides == 1);
+            assert(!pref_active && !reload_rqst);
+            assert(!invalidations && !disables && !enables);
         }
     }
+    reset();
+    pref_active = preferences_reload_required = true;
+    save_success = false;
+    window.SaveConfig();
+    assert(saves == 1 && pref_active && !hides && !schedules && !reload_rqst);
+    save_success = true;
+    window.SaveConfig();
+    assert(saves == 2 && schedules == 1 && hides == 1);
+    assert(!pref_active && reload_rqst);
+    bp_do_reload(0, 0, 0, NULL);
+    assert(invalidations == 1 && disables == 1 && enables == 1);
+    assert(!reload_rqst);
     reset();
     bp_conf_set_save_enabled(false);
     assert(window.save_disabled);

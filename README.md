@@ -196,10 +196,20 @@ link contract before the output XPLs and their local package copies are
 promoted together; failures leave the previous qualified outputs intact.
 ***
 ```
-$ ./install_xplane.sh
+$ ./install_xplane.sh --both --dry-run
+$ ./install_xplane.sh --both --apply
 ```
-Copy the .xpl files to the x-plane and change the quarantine attribute of the ```mac.xpl``` file.
-In the script, just set ```XPLANE_PLUGIN_DIR``` accordingly.
+The installer requires Python 3 and rsync. It previews the local installation by
+default. Select `--local`, `--remote` or `--both` and explicitly pass `--apply`
+to update the three XPLs and USER_GUIDE, TELEMETRY and THIRD_PARTY_NOTICES.
+It reads the package in `$BPB_LOCAL_WORKSPACE/BetterPusbackMod-main/BetterPushback`
+(default workspace: `~/dev/BPB`). Use `--package`, `--local-root`, `--remote-root`
+and `--backup-root` to override paths. Targets must already be installed.
+Changed files are backed up under the local workspace's `install-backups` before
+copying with `rsync -a --checksum`. SHA-256 verification covers both backups and
+installed files. No deletion, quarantine changes, asset or preference updates.
+If a copy fails, inspect the reported backup before retrying. Restart X-Plane
+to load new binaries.
 ***
 
 For details on how to add tug liveries, see
