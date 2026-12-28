@@ -211,14 +211,17 @@ The global **Display marshaller** preference controls whether the wing walker
 is used during normal operations and is enabled by default. When displayed, he
 can walk in from the side and look towards the aircraft before it stops.
 The early entrance requires a suitable automatic reverse route and space
-around the predicted signal position. Otherwise the worker appears at the
-established 30-yard nose clearance. He presents animated STOP,
-STANDBY, and CLEAR signals. When
+around the predicted signal position. If the aircraft stops slightly beyond
+the planned position, the worker stays on the same spot when it remains
+clear. If no approach is possible, he can appear at the established 30-yard
+nose clearance. He presents animated STOP, STANDBY, and CLEAR signals. When
 the clear signal is visible, **Acknowledge** it in the panel.
 Acknowledgement does not shorten the established minimum signal-display time.
 Once the tug starts its return, the marshaller finishes the signal, lowers
-the wands and walks 3.6 m to the side. If neither side has enough clearance
-from the planned tug path, the marshaller finishes the signal in place.
+the wands and walks up to 30 m towards the side announced by the crew.
+If the tug path or terrain blocks the walk, he takes a shorter path, uses
+the other side or stays in place. At the end of the walk he can remain
+visible until you look away or taxi past him.
 The animation does not delay the tug or operation completion. The same
 departure applies in Classic and with Fast Ground Handling enabled.
 

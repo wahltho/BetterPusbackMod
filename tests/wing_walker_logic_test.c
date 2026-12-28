@@ -93,12 +93,12 @@ test_anchor_rotates_with_initial_aircraft_heading(void)
 }
 
 static void
-test_approach(int fps, int side)
+test_approach(int fps, int side, double length)
 {
-    walker_entry_t e = {.target = {.heading = 359}, .side = side};
+    walker_entry_t e = {.target = {.heading = 359}, .side = side, .length = length};
     wing_walker_motion_t entry = {0};
     double last = 0;
-    for (int i = 0; i <= 7 * fps; i++) {
+    for (int i = 0; i <= 9 * fps; i++) {
         const double dt = i ? 1.0 / fps : 0;
         wing_walker_approach(&e, &entry, dt, -1, -20);
         assert(e.distance >= last && e.distance - last <= 1.2 * dt + 1e-8);
@@ -108,7 +108,7 @@ test_approach(int fps, int side)
         assert(entry.clear_time == 0 && entry.departure_time == 0);
         last = e.distance;
     }
-    assert(e.phase == WALKER_WATCH && nearly_equal(e.distance, 3.6));
+    assert(e.phase == WALKER_WATCH && nearly_equal(e.distance, length));
     assert(nearly_equal(e.heading, 179) && fabs(e.gaze - 3.8624) < .1);
     const double gaze = e.gaze;
     wing_walker_approach(&e, &entry, 0, -20, -5);
@@ -122,9 +122,12 @@ test_approach(int fps, int side)
 static void
 test_motion(int fps, int side)
 {
-    if (side)
-        test_approach(fps, side);
-    wing_walker_motion_t m = {0};
+    if (side) {
+        test_approach(fps, side, 2.4);
+        test_approach(fps, side, 3.6);
+        test_approach(fps, side, 7.2);
+    }
+    wing_walker_motion_t m = {.exit_length = WING_WALKER_EXIT_METERS};
     const double dt = 1.0 / fps;
     wing_walker_motion_t early = {
         .gesture = 3, .signal = WING_WALKER_SIGNAL_STANDBY
@@ -143,7 +146,7 @@ test_motion(int fps, int side)
     wing_walker_gesture(&m, WING_WALKER_SIGNAL_CLEAR, 0);
     m.side = side;
     double previous = 0;
-    for (int i = 1; i < fps * 7; i++) {
+    for (int i = 1; i < fps * 30; i++) {
         assert(wing_walker_walk(&m, 0));
         if (!wing_walker_walk(&m, dt))
             break;
@@ -164,8 +167,8 @@ test_motion(int fps, int side)
         assert(m.stride >= 0 && m.stride <= 1);
         previous = m.distance;
     }
-    assert(fabs(m.elapsed - (side ? 5.50 : 1.30)) <= dt + 1e-8);
-    assert(nearly_equal(previous, side ? 3.60 : 0));
+    assert(fabs(m.elapsed - (side ? 27.50 : 1.30)) <= dt + 1e-8);
+    assert(nearly_equal(previous, side ? 30.0 : 0));
     wing_walker_gesture(&m, WING_WALKER_SIGNAL_HIDDEN, dt);
     assert(m.distance == 0 && m.signal == WING_WALKER_SIGNAL_HIDDEN);
     wing_walker_gesture(&m, WING_WALKER_SIGNAL_CLEAR, 0.45);

@@ -29,4 +29,9 @@ cc -std=c11 -D_GNU_SOURCE -DDEBUG -DXPLM200 -DXPLM210 -DXPLM300 -DXPLM400 \
     "$repo_dir/src/support/geom.c" "$repo_dir/src/support/list.c" \
     "$repo_dir/src/support/math_support.c" "$repo_dir/src/support/strings.c" \
     -lm -o "$build_dir/wing_walker_lifecycle_test"
+# Opt in to the full 144-case controller trace without retaining large files.
+if [ "${BPB_WALKER_EFIV:-0}" = 1 ]; then
+    BPB_WALKER_RECORD="$build_dir/efiv.bin" python3 -B "$test_dir/run_towbar_finish_tests.py"
+    export BPB_WALKER_REPLAY="$build_dir/efiv.bin"
+fi
 "$build_dir/wing_walker_lifecycle_test"

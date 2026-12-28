@@ -90,26 +90,37 @@ clamp_unit(double x)
     return (fmax(0, fmin(x, 1)));
 }
 
-static double
-walk_distance(double t)
+#define WALK_SPEED 1.20
+#define WALK_RAMP 0.30
+#define WALK_PIVOT 0.65
+
+double
+wing_walker_entry_seconds(double length)
 {
-    const double ramp = 0.30, speed = 1.20;
-    const double duration = WING_WALKER_WALK_METERS / speed + ramp;
+    return (length / WALK_SPEED + WALK_RAMP + WALK_PIVOT);
+}
+
+static double
+walk_distance(double t, double length)
+{
+    const double ramp = WALK_RAMP, speed = WALK_SPEED;
+    const double duration = length / speed + ramp;
     if (t < ramp)
         return (speed * t * t / (2 * ramp));
     if (t < duration - ramp)
         return (speed * (t - ramp / 2));
     const double left = fmax(0, duration - t);
-    return (WING_WALKER_WALK_METERS - speed * left * left / (2 * ramp));
+    return (length - speed * left * left / (2 * ramp));
 }
 
 void
 wing_walker_approach(walker_entry_t *e, wing_walker_motion_t *m,
     double dt, double nose_x, double nose_y)
 {
-    const double duration = 3.30, pivot = WING_WALKER_ENTRY_SECONDS - duration;
-    e->time = fmin(WING_WALKER_ENTRY_SECONDS, e->time + dt);
-    e->distance = walk_distance(e->time);
+    const double total = wing_walker_entry_seconds(e->length);
+    const double duration = total - WALK_PIVOT;
+    e->time = fmin(total, e->time + dt);
+    e->distance = walk_distance(e->time, e->length);
     m->signal = WING_WALKER_SIGNAL_STANDBY;
     m->gesture = 3;
     m->stride = 0;
@@ -117,11 +128,12 @@ wing_walker_approach(walker_entry_t *e, wing_walker_motion_t *m,
     e->heading = e->target.heading - 90 * e->side;
     if (e->time < duration) {
         e->phase = WALKER_APPROACH;
-        m->stride = fmod(e->distance, 1.20) / 1.20;
+        m->stride = fmod(e->distance, WING_WALKER_STRIDE_METERS) /
+            WING_WALKER_STRIDE_METERS;
         return;
     }
-    const double fraction = clamp_unit((e->time - duration) / pivot);
-    e->phase = fraction < 1 ? WALKER_PIVOT : WALKER_WATCH;
+    const double fraction = clamp_unit((e->time - duration) / WALK_PIVOT);
+    e->phase = e->time < total ? WALKER_PIVOT : WALKER_WATCH;
     m->turn = -e->side * fraction;
     e->heading = fmod(e->heading + 90 * m->turn + 720, 360);
     const double dx = nose_x - e->target.x, dy = nose_y - e->target.y;
@@ -185,11 +197,11 @@ wing_walker_gesture(wing_walker_motion_t *m, wing_walker_signal_t signal,
 bool
 wing_walker_walk(wing_walker_motion_t *m, double dt)
 {
-    const double hold = 0.45, lower = 0.45, pivot = 0.65;
-    const double stride = 1.20;
-    const double duration = WING_WALKER_WALK_METERS / 1.20 + 0.30;
+    const double hold = 0.45, lower = 0.45, pivot = WALK_PIVOT;
+    const double stride = WING_WALKER_STRIDE_METERS;
+    const double duration = m->exit_length / WALK_SPEED + WALK_RAMP;
     m->elapsed += dt;
-    if (m->elapsed >= 7)
+    if (m->elapsed >= duration + 4)
         return (false);
     if (m->signal == WING_WALKER_SIGNAL_CLEAR) {
         wing_walker_gesture(m, WING_WALKER_SIGNAL_CLEAR, dt);
@@ -211,7 +223,7 @@ wing_walker_walk(wing_walker_motion_t *m, double dt)
     t -= pivot;
     if (t < 0)
         return (true);
-    m->distance = walk_distance(t);
+    m->distance = walk_distance(t, m->exit_length);
     m->stride = t >= duration ? 1 : fmod(m->distance, stride) / stride;
     return (t < duration + 0.25);
 }

@@ -4,6 +4,15 @@
 static int count;
 static double worst_distance, worst_heading, worst_rear, worst_gate;
 static FILE *record;
+static bool record_walker;
+
+/* Preserve the untagged release replay format. The optional walker fixture
+ * also needs the exact frame that retires the route, and an end marker. */
+static void record_step(void)
+{
+    const double step = bp.step;
+    assert(fwrite(&step, sizeof(step), 1, record) == 1);
+}
 enum probe { NORMAL, CONTACT, BAD_POSE, ROLLBACK, DRIFT, STOP, PAUSE, PILOT };
 static enum probe probe;
 
@@ -25,6 +34,8 @@ observe(bool first, vect2_t main, double v)
         vect2_dotprod(pin, dir) / bp.d_t,
         vect2_dotprod(pin, vect2_norm(dir, true)) / bp.d_t,
         BP_BAR_RAD(bp.d_pos.hdg), bp.d_t};
+    if (record_walker)
+        record_step();
     assert(fwrite(row, sizeof(row), 1, record) == 1);
 }
 
@@ -208,6 +219,8 @@ run(double f, int fps, double lag, double resistance, bool mirror,
                 assert(bp.last_force == 0 && drs.axial_force == 0);
             }
             assert(bp.step == PB_STEP_STOPPED && complete_messages == 1 && brake_writes);
+            if (record_walker)
+                record_step();
             assert(!motion.finish.active && !motion.finish.finished && !motion.finish.braking);
             finish_fixture();
             return;
@@ -279,6 +292,11 @@ exclusions(void)
 int main(void)
 {
     const char *path = getenv("BPB_FINISH_REPLAY");
+    if (getenv("BPB_WALKER_RECORD")) {
+        assert(!path);
+        path = getenv("BPB_WALKER_RECORD");
+        record_walker = true;
+    }
     if (path) {
         record = fopen(path, "wb");
         assert(record);
@@ -302,6 +320,7 @@ int main(void)
     if (record) {
         assert(fclose(record) == 0);
         record = NULL;
+        record_walker = false;
     }
     for (double f = 1; f <= 2; f += .5)
         for (probe = CONTACT; probe <= PILOT; probe++)

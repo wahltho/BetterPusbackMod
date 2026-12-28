@@ -42,11 +42,13 @@ typedef struct {
     double turn;
     double stride;
     double distance;
+    double exit_length;
     int side;
 } wing_walker_motion_t;
 
-#define WING_WALKER_WALK_METERS 3.60
-#define WING_WALKER_ENTRY_SECONDS 3.95
+#define WING_WALKER_STRIDE_METERS 1.20
+#define WING_WALKER_ENTRY_METERS 3.60
+#define WING_WALKER_EXIT_METERS 30.0
 
 typedef enum {
     WALKER_IDLE, WALKER_APPROACH, WALKER_PIVOT, WALKER_WATCH, WALKER_RETIRED
@@ -56,9 +58,10 @@ typedef struct {
     walker_phase_t phase;
     wing_walker_anchor_t target;
     int side;
-    double time, distance, heading, gaze;
+    double length, time, distance, heading, gaze;
 } walker_entry_t;
 
+double wing_walker_entry_seconds(double length);
 void wing_walker_approach(walker_entry_t *entry, wing_walker_motion_t *motion,
     double dt, double nose_x, double nose_y);
 
