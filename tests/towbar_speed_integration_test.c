@@ -6,6 +6,7 @@
 #include "driving.h"
 #include "towbar_kinematics.h"
 #include "towbar_speed.h"
+#include "towbar_finish.h"
 #include "pushback_motion_force.h"
 
 enum { PB_STEP_PUSHING, PB_STEP_STOPPING, PB_STEP_STOPPED };

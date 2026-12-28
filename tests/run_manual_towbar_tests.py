@@ -12,9 +12,10 @@ from trace_source import without_trace
 from manual_towbar_source import without_manual_towbar
 from plan_retention_source import without_plan_retention
 from terminal_crawl_source import without_terminal_crawl
+from towbar_finish_source import without_towbar_finish
 
 repo = Path(__file__).resolve().parents[1]
-source = without_trace((repo / "src/bp.c").read_text())
+source = without_towbar_finish(without_trace((repo / "src/bp.c").read_text()))
 base = subprocess.check_output(["git", "show", "ce674b5:src/bp.c"], cwd=repo, text=True)
 for path in ("src/bp.c", "src/towbar_kinematics.h"):
     original = subprocess.check_output(["git", "show", f"ce674b5:{path}"], cwd=repo, text=True)

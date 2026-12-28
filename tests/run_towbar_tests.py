@@ -98,3 +98,4 @@ with tempfile.TemporaryDirectory(prefix="bpb-towbar-") as temp:
     subprocess.run([str(exe)], check=True)
 print("Standard tug sources frozen; towbar asset and motion tests passed")
 subprocess.run([sys.executable, str(repo / "tests/run_towbar_approach_tests.py")], check=True)
+subprocess.run([sys.executable, str(repo / "tests/run_towbar_finish_tests.py")], check=True)
