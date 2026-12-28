@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from plugin_exclusion_source import without_plugin_exclusion
 
 
 def reverse_delta(path, source, filename):
@@ -13,6 +14,7 @@ def reverse_delta(path, source, filename):
 
 
 def without_runtime_optimizations(path, source):
+    source = without_plugin_exclusion(path, source)
     return reverse_delta(path, source, "runtime_optimization_delta.json")
 
 

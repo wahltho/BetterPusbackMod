@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from plugin_exclusion_source import without_plugin_exclusion
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "4d7fe9c9d7a233c2e1e0e8f55184e5cd8571c320"
@@ -10,6 +11,7 @@ HUNKS = json.loads(Path(__file__).with_suffix(".json").read_text())
 
 
 def without_native_panel(path, source):
+    source = without_plugin_exclusion(path, source)
     key = Path(path).name
     if key not in HUNKS:
         return source

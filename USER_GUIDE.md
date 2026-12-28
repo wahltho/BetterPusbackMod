@@ -121,6 +121,11 @@ current aircraft**, **Miscellaneous**, and **Audio settings** tabs. The display
 language list includes separate traditional and simplified Chinese options;
 simplified Chinese includes translated planner icons and ground-crew audio.
 
+BetterPushback protects xPilot (`org.vatsim.xpilot`) from both **Eye Tracker
+Plugin Exclusion** and **ACF Plugin Exclusion (Experimental)**. It is not
+listed, and older saved exclusions for xPilot are ignored without changing
+the preferences file.
+
 The Preferences window provides **Standard**, **Large**, and **Extra large**
 Ground Operations sizes. The selected size scales the complete compact rail or
 expanded panel, including its text, controls, spacing, and click targets, so
