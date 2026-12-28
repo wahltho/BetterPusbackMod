@@ -101,7 +101,7 @@ void wing_walker_depart(wing_walker_t **owner, const tug_t *tug,
         import subprocess
         from hashlib import sha256
         # Pin the complete visual implementation, not just its includes.
-        assert sha256(source.encode()).hexdigest() == "175b9fd24f81084d2d420d0f4bc39e02ae5193fef74c53c2e7f1ea43a895ea52"
+        assert sha256(source.encode()).hexdigest() == "a5f158b6ce9e79673772ce02a0aca71f5b7f17976fb9165c43e349ca6280d070"
         return subprocess.check_output(
             ["git", "show", "52e3e75:src/wing_walker.c"],
             cwd=Path(__file__).resolve().parents[1], text=True)

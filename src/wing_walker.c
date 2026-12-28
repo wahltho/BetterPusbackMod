@@ -449,7 +449,8 @@ walker_sweep(const wing_walker_t *w, const wing_walker_scene_t *sc,
             }
             if (!isfinite(progress) || progress > 1.05)
                 return false;
-            begin = (unsigned)floor(fmax(0, fmin(1, progress)) * steps);
+            /* The clamped product is nonnegative; conversion rounds down. */
+            begin = (unsigned)(fmax(0, fmin(1, progress)) * steps);
         }
         for (unsigned j = begin; j <= (unsigned)steps; j++) {
             const double f = j / steps, h = s->start_hdg + f * sweep;
