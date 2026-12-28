@@ -125,11 +125,15 @@ wing_walker_approach(walker_entry_t *e, wing_walker_motion_t *m,
     m->turn = -e->side * fraction;
     e->heading = fmod(e->heading + 90 * m->turn + 720, 360);
     const double dx = nose_x - e->target.x, dy = nose_y - e->target.y;
-    double error = remainder(atan2(dx, dy) / DEG2RAD_FACTOR - e->heading, 360);
+    double error = atan2(dx, dy) / DEG2RAD_FACTOR - e->heading;
+    if (error < -180)
+        error += 360;
+    else if (error > 180)
+        error -= 360;
     if (fabs(error) < 1)
         error = 0;
     const double target = fmax(-35, fmin(35, error));
-    const double delta = (target - e->gaze) * -expm1(-dt / .18);
+    const double delta = (target - e->gaze) * (1 - exp(-dt / .18));
     e->gaze += fmax(-90 * dt, fmin(90 * dt, delta));
 }
 
