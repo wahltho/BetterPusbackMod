@@ -130,7 +130,8 @@ wing_walker_walk(wing_walker_motion_t *m, double dt)
         wing_walker_gesture(m, WING_WALKER_SIGNAL_CLEAR, dt);
         if (m->clear_time < hold)
             return (true);
-        dt = m->clear_time - hold;
+        /* Time spent displaying CLEAR before handoff cannot advance the walk. */
+        dt = fmin(dt, m->clear_time - hold);
         m->signal = WING_WALKER_SIGNAL_STANDBY;
     }
     m->departure_time += dt;

@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "wing_walker.c"
+#include "clear_signal_gate.h"
 
 static int handles[6], probes, objects, instances, scheduled, paused;
 static float clock_sec, ground;
@@ -91,21 +92,48 @@ void XPLMInstanceSetPosition(XPLMInstanceRef instance, const XPLMDrawInfo_t *p,
     pose = *p;
     memcpy(data, values, sizeof(data));
 }
-static wing_walker_t *begin_walk(tug_t *tug)
+static wing_walker_t *begin_walk_after(tug_t *tug, int clear_frames)
 {
     wing_walker_t *owner = wing_walker_alloc("walker.obj");
     finish_load();
     wing_walker_update(owner, VECT2(0, 0), 0, 5, PB_STEP_MOVING2CLEAR, B_FALSE);
     wing_walker_update(owner, VECT2(0, 0), 0, 5, PB_STEP_CLEAR_SIGNAL, B_FALSE);
     assert(data[0] == 3 && data[1] == 1);
+    for (int i = 0; i < clear_frames; i++) {
+        clock_sec += .05f;
+        wing_walker_update(owner, VECT2(0, 0), 0, 5, PB_STEP_CLEAR_SIGNAL,
+            B_FALSE);
+    }
+    if (clear_frames >= 10)
+        assert(data[1] == 2);
     wing_walker_depart(&owner, tug, B_TRUE);
     assert(!owner && departing && instances == 1);
     return departing;
+}
+static wing_walker_t *begin_walk(tug_t *tug)
+{
+    return begin_walk_after(tug, 0);
 }
 static float frame(void)
 {
     clock_sec += .05f;
     return tick(0, 0, 0, NULL);
+}
+static void check_clear_duration(tug_t *tug, int clear_frames)
+{
+    wing_walker_t *walker = begin_walk_after(tug, clear_frames);
+    assert(walker->motion.side == -1);
+    assert(frame() == -1 && instances == 1);
+    assert(walker->motion.departure_time <= .051);
+    assert(data[2] == 0 && data[3] == 0);
+    if (clear_frames >= 20)
+        assert(data[1] > 2 && data[1] < 3);
+    bool walked = false;
+    for (int i = 0; i < 140 && frame() != 0; i++)
+        walked |= data[3] > 0;
+    assert(walked && !departing && !instances && !objects);
+    assert(fabs(pose.x + 5.1) < .001);
+    clock_sec = 0;
 }
 static void check_routes(tug_t *tug, seg_t *seg)
 {
@@ -153,6 +181,17 @@ int main(void)
     seg_t seg = {.type = SEG_TYPE_STRAIGHT, .end_pos = VECT2(20, 0)};
     list_create(&tug.segs, sizeof(seg), offsetof(seg_t, node));
     list_insert_tail(&tug.segs, &seg);
+    char *const models[] = {
+        "AST-3F.obj", "TEVY-Towbar.tug/tevy-towbar-animated.obj"
+    };
+    for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); i++) {
+        info.tug = models[i];
+        check_clear_duration(&tug, 1);  /* Fast: depart on the next frame. */
+        check_clear_duration(&tug, 20); /* Acknowledgement after one second. */
+        check_clear_duration(&tug, (int)(BP_CLEAR_SIGNAL_MIN_SECONDS * 20));
+        check_clear_duration(&tug, 600); /* Late acknowledgement. */
+    }
+    info.tug = models[0];
     assert(begin_walk(&tug)->motion.side == -1);
     list_remove(&tug.segs, &seg);
     paused = 1;
