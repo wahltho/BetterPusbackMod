@@ -3453,9 +3453,25 @@ draw_tugs(void) {
 
     tug_draw(bp_ls.tug, bp.cur_t);
     if (bp_ls.wing_walker != NULL) {
+        const tug_t *tug = bp_ls.tug;
+        const bool observe = !slave_mode && !bp.reconnect &&
+            !push_manual.active && !push_manual.requested &&
+            !emergency_tow_is_active() && !bp_coupling_active() &&
+            !tug->info->drive_debug && !tug->info->quick_debug &&
+            !tug->info->anim_debug && !motion.fault && !motion.stop_requested &&
+            !nw_status.end_requested &&
+            !bp.awaiting_plan && !bp_cam_is_running() &&
+            (plan_complete || bp.step == PB_STEP_STOPPING || bp.step == PB_STEP_STOPPED) &&
+            list_head(&tug->segs) == NULL;
+        const wing_walker_scene_t scene = {
+            .route = &bp.segs, .outline = bp_ls.outline, .tug = tug,
+            .fixed_offset = bp.veh.use_rear_pos ? bp.veh.fixed_z_off : 0,
+            .nosewheel_forward = -bp.acf.nw_z, .tire_radius = bp.acf.tirrad,
+            .max_speed = bp.veh.max_rev_spd * MAX(1, bp.automatic_push_speed_factor)
+        };
         wing_walker_update(bp_ls.wing_walker, bp.cur_pos.pos,
             bp.cur_pos.hdg, aircraft_nose_forward_offset(), bp.step,
-            bp.reconnect);
+            bp.reconnect, observe ? &scene : NULL);
     }
 }
 

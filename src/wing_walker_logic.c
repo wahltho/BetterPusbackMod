@@ -90,6 +90,49 @@ clamp_unit(double x)
     return (fmax(0, fmin(x, 1)));
 }
 
+static double
+walk_distance(double t)
+{
+    const double ramp = 0.30, speed = 1.20;
+    const double duration = WING_WALKER_WALK_METERS / speed + ramp;
+    if (t < ramp)
+        return (speed * t * t / (2 * ramp));
+    if (t < duration - ramp)
+        return (speed * (t - ramp / 2));
+    const double left = fmax(0, duration - t);
+    return (WING_WALKER_WALK_METERS - speed * left * left / (2 * ramp));
+}
+
+void
+wing_walker_approach(walker_entry_t *e, wing_walker_motion_t *m,
+    double dt, double nose_x, double nose_y)
+{
+    const double duration = 3.30, pivot = WING_WALKER_ENTRY_SECONDS - duration;
+    e->time = fmin(WING_WALKER_ENTRY_SECONDS, e->time + dt);
+    e->distance = walk_distance(e->time);
+    m->signal = WING_WALKER_SIGNAL_STANDBY;
+    m->gesture = 3;
+    m->stride = 0;
+    m->turn = 0;
+    e->heading = e->target.heading - 90 * e->side;
+    if (e->time < duration) {
+        e->phase = WALKER_APPROACH;
+        m->stride = fmod(e->distance, 1.20) / 1.20;
+        return;
+    }
+    const double fraction = clamp_unit((e->time - duration) / pivot);
+    e->phase = fraction < 1 ? WALKER_PIVOT : WALKER_WATCH;
+    m->turn = -e->side * fraction;
+    e->heading = fmod(e->heading + 90 * m->turn + 720, 360);
+    const double dx = nose_x - e->target.x, dy = nose_y - e->target.y;
+    double error = remainder(atan2(dx, dy) / DEG2RAD_FACTOR - e->heading, 360);
+    if (fabs(error) < 1)
+        error = 0;
+    const double target = fmax(-35, fmin(35, error));
+    const double delta = (target - e->gaze) * -expm1(-dt / .18);
+    e->gaze += fmax(-90 * dt, fmin(90 * dt, delta));
+}
+
 void
 wing_walker_gesture(wing_walker_motion_t *m, wing_walker_signal_t signal,
     double dt)
@@ -106,6 +149,24 @@ wing_walker_gesture(wing_walker_motion_t *m, wing_walker_signal_t signal,
     if (signal != m->signal)
         m->clear_time = 0;
     m->signal = signal;
+    /* A walk-to-STOP transition must not pass through the raised CLEAR wand. */
+    if (signal == WING_WALKER_SIGNAL_STOP && m->gesture >= 3) {
+        m->gesture += dt / .90;
+        if (m->gesture >= 4)
+            m->gesture = 0;
+        return;
+    }
+    if (m->gesture >= 3 && m->gesture < 3.5) {
+        const double remaining = (3.5 - m->gesture) * .90;
+        if (dt < remaining) {
+            m->gesture += dt / .90;
+            return;
+        }
+        dt -= remaining;
+        m->gesture = 3.5;
+    }
+    if (m->gesture >= 3.5)
+        m->gesture = 2 * (4 - m->gesture);
     const double rate = signal == WING_WALKER_SIGNAL_CLEAR ?
         1 / 0.40 : 1 / 0.45;
     const double delta = target - m->gesture;
@@ -121,8 +182,8 @@ bool
 wing_walker_walk(wing_walker_motion_t *m, double dt)
 {
     const double hold = 0.45, lower = 0.45, pivot = 0.65;
-    const double ramp = 0.30, speed = 1.20, stride = 1.20;
-    const double duration = WING_WALKER_WALK_METERS / speed + ramp;
+    const double stride = 1.20;
+    const double duration = WING_WALKER_WALK_METERS / 1.20 + 0.30;
     m->elapsed += dt;
     if (m->elapsed >= 7)
         return (false);
@@ -142,18 +203,11 @@ wing_walker_walk(wing_walker_motion_t *m, double dt)
     if (m->side == 0)
         return (false);
     t -= lower;
-    m->turn = m->side * clamp_unit(t / pivot);
+    m->turn = -m->side * clamp_unit(t / pivot);
     t -= pivot;
     if (t < 0)
         return (true);
-    if (t < ramp)
-        m->distance = speed * t * t / (2 * ramp);
-    else if (t < duration - ramp)
-        m->distance = speed * (t - ramp / 2);
-    else {
-        const double left = fmax(0, duration - t);
-        m->distance = WING_WALKER_WALK_METERS - speed * left * left / (2 * ramp);
-    }
+    m->distance = walk_distance(t);
     m->stride = t >= duration ? 1 : fmod(m->distance, stride) / stride;
     return (t < duration + 0.25);
 }

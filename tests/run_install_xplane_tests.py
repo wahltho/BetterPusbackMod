@@ -8,6 +8,7 @@ import tempfile
 script = Path(__file__).resolve().parents[1] / "install_xplane.sh"
 files = [Path(p, "BetterPushback.xpl") for p in ("mac_x64", "lin_x64", "win_x64")]
 files += [Path(name) for name in ("USER_GUIDE.md", "TELEMETRY.md", "THIRD_PARTY_NOTICES.md")]
+files += [Path("objects/wing_walker/wing_walker.obj")]
 
 with tempfile.TemporaryDirectory(prefix="bpb-install-") as tmp:
     root = Path(tmp)
@@ -32,8 +33,8 @@ with tempfile.TemporaryDirectory(prefix="bpb-install-") as tmp:
         (dest / "plg_exclude.cfg").write_text(str(dest))
     (remote / files[-1]).unlink()
     unchanged = (local / files[0]).stat()
-    assert "5 changed" in run()
-    assert "5 changed" in run("--dry-run")
+    assert "6 changed" in run()
+    assert "6 changed" in run("--dry-run")
     assert not backups.exists() and (local / files[1]).read_bytes() == b"old"
     (remote / files[2]).unlink()
     run("--apply", ok=False)

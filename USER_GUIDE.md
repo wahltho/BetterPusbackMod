@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.27`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.28`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -204,7 +204,10 @@ continue or **Reconnect** if the connection must be restored.
 
 The global **Display marshaller** preference controls whether the wing walker
 is used during normal operations and is enabled by default. When displayed, he
-appears at the established 30-yard nose clearance and presents animated STOP,
+can walk in from the side and look towards the aircraft before it stops.
+The early entrance requires a suitable automatic reverse route and space
+around the predicted signal position. Otherwise the worker appears at the
+established 30-yard nose clearance. He presents animated STOP,
 STANDBY, and CLEAR signals. When
 the clear signal is visible, **Acknowledge** it in the panel.
 Acknowledgement does not shorten the established minimum signal-display time.

@@ -25,9 +25,11 @@ The lit atlas illuminates the vest, strips and tubes, not the skin or handles.
 Instance datarefs, in order (prefix bp/anim/wing_walker_):
 
   signal   0 hidden, 1 STOP, 2 STANDBY or departure, 3 CLEAR
-  gesture  0 STOP, 1 STANDBY, 2 CLEAR, 3 lowered walking pose
+  gesture  0 STOP, 1 STANDBY, 2 CLEAR, 3 lowered walking pose,
+           3.5 STANDBY and 4 STOP on the entrance path (no CLEAR)
   turn    -1..0 left, 0..1 right, neutral at -1, 0 and 1
   stride   0..1, neutral double support at both endpoints
+  gaze     -35..35 degrees, positive to the worker's right, head only
 
 Gesture interpolates the local arm and wrist rotations. STOP crosses the
 forearms with depth separation; STANDBY points both tubes down at 45 degrees.

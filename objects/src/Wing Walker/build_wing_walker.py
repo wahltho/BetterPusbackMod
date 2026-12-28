@@ -14,7 +14,7 @@ from airport_uniform import (create_airport_atlas, dress_worker,
 SCALE = .94
 BASIS = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))
 REF = {name: "bp/anim/wing_walker_" + name
-       for name in ("signal", "gesture", "turn", "stride")}
+       for name in ("signal", "gesture", "turn", "stride", "gaze")}
 AXES = tuple(Vector(row) for row in Matrix.Identity(3))
 SIDES = (("L", 1), ("R", -1))
 CYCLE = 1.20
@@ -277,8 +277,10 @@ pelvis = root.child("Pelvis", bone("Pelvis"))
 # A small counterbalance as the arms rise or drop. Keep the held poses
 # unchanged and the gesture independent of both feet.
 torso.rotate("gesture", AXES[0], [(0, 0), (.5, -.012), (1, 0),
-                                  (1.5, -.012), (2, 0), (2.5, .012), (3, 0)])
+                                  (1.5, -.012), (2, 0), (2.5, .012), (3, 0),
+                                  (3.5, 0), (4, 0)])
 head = torso.child("Head", bone("Head"))
+head.rotate("gaze", -AXES[2], [(d, math.radians(d)) for d in (-35, 0, 35)])
 head.meshes.extend(earplugs)
 legs, hands = {}, {}
 for side, sign in SIDES:
@@ -423,7 +425,8 @@ def arm_keys(side, sign):
     # Keep the arm outside the face on the way down. The elbow leads the
     # wrist, and the rod turns down before the upper arm reaches the side.
     walk = tuple(map(math.radians, (-77, 0, 0, 0, -9, 0)))
-    gestures = [(0, targets[0]), (1, targets[1]), (2, targets[2]), (3, walk)]
+    gestures = [(0, targets[0]), (1, targets[1]), (2, targets[2]), (3, walk),
+                (3.5, targets[1]), (4, targets[0])]
     if side == "R":
         gestures.insert(3, (2.35, tuple(map(math.radians, (5, 0, 59, 0, -15, 0)))))
         gestures.insert(4, (2.7, tuple(map(math.radians, (-48, 0, 23, 0, -15, 0)))))
@@ -672,7 +675,11 @@ def preview():
             if axis is not None:
                 node.rotation_mode = "AXIS_ANGLE"
             for t, value in keys:
-                if ref == "gesture":
+                if ref == "gaze":
+                    frame = {-35: 20, 0: 40, 35: 60}[t]
+                elif ref == "gesture":
+                    if t > 3:
+                        continue
                     if t <= 1:
                         frame = 1 + t * 39
                     elif t <= 2:

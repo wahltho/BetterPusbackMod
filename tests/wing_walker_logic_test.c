@@ -93,10 +93,47 @@ test_anchor_rotates_with_initial_aircraft_heading(void)
 }
 
 static void
+test_approach(int fps, int side)
+{
+    walker_entry_t e = {.target = {.heading = 359}, .side = side};
+    wing_walker_motion_t entry = {0};
+    double last = 0;
+    for (int i = 0; i <= 7 * fps; i++) {
+        const double dt = i ? 1.0 / fps : 0;
+        wing_walker_approach(&e, &entry, dt, -1, -20);
+        assert(e.distance >= last && e.distance - last <= 1.2 * dt + 1e-8);
+        assert(entry.gesture == 3 && entry.signal == WING_WALKER_SIGNAL_STANDBY);
+        assert(entry.stride == 0 || entry.turn == 0);
+        assert(fabs(e.gaze) <= 35);
+        assert(entry.clear_time == 0 && entry.departure_time == 0);
+        last = e.distance;
+    }
+    assert(e.phase == WALKER_WATCH && nearly_equal(e.distance, 3.6));
+    assert(nearly_equal(e.heading, 179) && fabs(e.gaze - 3.8624) < .1);
+    const double gaze = e.gaze;
+    wing_walker_approach(&e, &entry, 0, -20, -5);
+    assert(e.gaze == gaze);
+    wing_walker_approach(&e, &entry, .10, -20, -5);
+    assert(e.gaze > gaze && e.gaze - gaze <= 9);
+    wing_walker_approach(&e, &entry, .10, 20, -5);
+    assert(e.gaze < gaze + 1);
+}
+
+static void
 test_motion(int fps, int side)
 {
+    if (side)
+        test_approach(fps, side);
     wing_walker_motion_t m = {0};
     const double dt = 1.0 / fps;
+    wing_walker_motion_t early = {
+        .gesture = 3, .signal = WING_WALKER_SIGNAL_STANDBY
+    };
+    wing_walker_gesture(&early, WING_WALKER_SIGNAL_STOP, .09);
+    wing_walker_gesture(&early, WING_WALKER_SIGNAL_STANDBY, .09);
+    assert(nearly_equal(early.gesture, 3.2));
+    wing_walker_gesture(&early, WING_WALKER_SIGNAL_STANDBY, .30);
+    assert(nearly_equal(early.gesture, 1));
     wing_walker_gesture(&m, WING_WALKER_SIGNAL_STOP, dt);
     wing_walker_gesture(&m, WING_WALKER_SIGNAL_STANDBY, 0.225);
     assert(nearly_equal(m.gesture, 0.5));
@@ -122,7 +159,7 @@ test_motion(int fps, int side)
         if (t < 1.95)
             assert(m.distance < 1e-8);
         if (t > 1.95 + 1e-8)
-            assert(m.turn == side && m.gesture == 3);
+            assert(m.turn == -side && m.gesture == 3);
         assert(m.distance >= previous && m.distance - previous <= 1.2 * dt + 1e-8);
         assert(m.stride >= 0 && m.stride <= 1);
         previous = m.distance;

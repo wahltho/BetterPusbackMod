@@ -14,6 +14,7 @@ WORK = Path(os.environ.get("BPB_LOCAL_WORKSPACE") or
             os.environ.get("BPB_BUILD_ROOT") or Path.home() / "dev/BPB")
 XPLS = [Path(platform, "BetterPushback.xpl") for platform in ("mac_x64", "lin_x64", "win_x64")]
 DOCS = [Path(name) for name in ("USER_GUIDE.md", "TELEMETRY.md", "THIRD_PARTY_NOTICES.md")]
+ASSETS = [Path("objects/wing_walker/wing_walker.obj")]
 
 
 def digest(path):
@@ -64,7 +65,7 @@ def main():
             raise ValueError(f"Package does not match VERSION ({version}): {source}")
     print(f"Package: {source}")
     expected = {}
-    for relative in XPLS + DOCS:
+    for relative in XPLS + DOCS + ASSETS:
         path = checked(source, relative)
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Missing or empty package file: {path}")

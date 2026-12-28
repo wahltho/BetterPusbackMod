@@ -33,6 +33,13 @@
 #define WING_WALKER_NOSE_CLEARANCE 27.432 /* 30 yards */
 #define WING_WALKER_CAPTAIN_OFFSET 1.5
 #define WING_WALKER_GROUND_CLEARANCE 0.02
+#define WALKER_MAX_SEGMENTS 128
+
+typedef struct {
+    vect2_t start, end;
+    double start_hdg, end_hdg, radius, length;
+    bool right;
+} walker_segment_t;
 
 struct wing_walker {
     XPLMObjectRef object;
@@ -46,6 +53,13 @@ struct wing_walker {
     wing_walker_signal_t last_signal;
     wing_walker_anchor_t anchor;
     wing_walker_motion_t motion;
+    walker_entry_t entry;
+    walker_segment_t route[WALKER_MAX_SEGMENTS];
+    size_t route_count;
+    double next_check;
+    pushback_step_t last_check;
+    size_t route_remaining;
+    double signal_gaze;
     bool clear_sent;
     bool timed;
     double last_time;
@@ -63,6 +77,7 @@ static const char *wing_walker_datarefs[] = {
     WING_WALKER_GESTURE_DATAREF,
     WING_WALKER_TURN_DATAREF,
     WING_WALKER_STRIDE_DATAREF,
+    WING_WALKER_GAZE_DATAREF,
     NULL
 };
 
@@ -197,7 +212,7 @@ static void
 walker_hide(wing_walker_t *walker)
 {
     const XPLMDrawInfo_t draw_info = {.structSize = sizeof(draw_info)};
-    const float hidden[4] = {0};
+    const float hidden[5] = {0};
     walker->clear_sent = false;
     walker->motion = (wing_walker_motion_t){0};
     XPLMInstanceSetPosition(walker->instance, &draw_info, hidden);
@@ -211,10 +226,18 @@ walker_draw(wing_walker_t *walker, bool walking)
     const wing_walker_motion_t *m = &walker->motion;
     const wing_walker_anchor_t *anchor = &walker->anchor;
     const vect2_t side = vect2_norm(hdg2dir(anchor->heading), B_TRUE);
-    const vect2_t walker_pos = vect2_add(VECT2(anchor->x, anchor->y),
+    vect2_t walker_pos = vect2_add(VECT2(anchor->x, anchor->y),
         vect2_scmul(side, m->side * m->distance));
     /* The OBJ walks along local -Z, the positive heading direction. */
-    const double walker_heading = normalize_hdg(anchor->heading + 90 * m->turn);
+    double walker_heading = anchor->heading + 180 + 90 * m->turn;
+    const walker_entry_t *e = &walker->entry;
+    if (e->phase >= WALKER_APPROACH && e->phase <= WALKER_WATCH) {
+        const vect2_t right = vect2_norm(hdg2dir(e->target.heading), B_TRUE);
+        walker_pos = vect2_add(VECT2(e->target.x, e->target.y),
+            vect2_scmul(right, e->side * (WING_WALKER_WALK_METERS - e->distance)));
+        walker_heading = e->heading;
+    }
+    walker_heading = normalize_hdg(walker_heading);
 
     if (XPLMProbeTerrainXYZ(walker->probe, walker_pos.x, 0,
         -walker_pos.y, &probe_info) != xplm_ProbeHitTerrain ||
@@ -248,42 +271,12 @@ walker_draw(wing_walker_t *walker, bool walking)
     draw_info.pitch = -RAD2DEG(atan(normal_heading.z / normal_heading.y));
     draw_info.roll = RAD2DEG(atan(normal_heading.x / normal_heading.y));
     const float instance_data[] = {
-        (float)m->signal, (float)m->gesture, (float)m->turn, (float)m->stride
+        (float)m->signal, (float)m->gesture, (float)m->turn, (float)m->stride,
+        (float)(e->phase == WALKER_RETIRED ? walker->signal_gaze : e->gaze)
     };
     XPLMInstanceSetPosition(walker->instance, &draw_info, instance_data);
     walker->clear_sent = m->signal == WING_WALKER_SIGNAL_CLEAR;
     return (true);
-}
-
-void
-wing_walker_update(wing_walker_t *walker, vect2_t aircraft_pos,
-    double aircraft_heading, double aircraft_nose_forward,
-    pushback_step_t step, bool_t reconnecting)
-{
-    if (walker == NULL)
-        return;
-    const wing_walker_signal_t signal =
-        wing_walker_signal_for_step(step, reconnecting != B_FALSE);
-    if (!walker->signal_initialized || signal != walker->last_signal) {
-        logMsg(BP_INFO_LOG "Wing walker signal changed to %s (step %d)",
-            wing_walker_signal_name(signal), step);
-        walker->last_signal = signal;
-        walker->signal_initialized = B_TRUE;
-    }
-    if (signal != WING_WALKER_SIGNAL_HIDDEN && !walker->anchor.captured)
-        wing_walker_anchor_capture(&walker->anchor, aircraft_pos.x,
-            aircraft_pos.y, aircraft_heading, aircraft_nose_forward,
-            WING_WALKER_NOSE_CLEARANCE, WING_WALKER_CAPTAIN_OFFSET);
-    if (walker->instance == NULL)
-        return;
-    const double dt = walker_delta(walker);
-    if (!isfinite(dt) || !walker->anchor.captured ||
-        signal == WING_WALKER_SIGNAL_HIDDEN) {
-        walker_hide(walker);
-        return;
-    }
-    wing_walker_gesture(&walker->motion, signal, dt);
-    walker_draw(walker, false);
 }
 
 static double
@@ -321,6 +314,310 @@ walker_clearance(const wing_walker_anchor_t *anchor, vect2_t p,
         const double distance = vect2_dist(d, vect2_scmul(lateral, side * along));
         clearance[i] = fmin(clearance[i], distance);
     }
+}
+
+static bool
+walker_route(wing_walker_t *w, const list_t *route, bool active, double *length)
+{
+    const size_t count = list_count(route);
+    if (count > WALKER_MAX_SEGMENTS || (active && count > w->route_remaining))
+        return false;
+    const size_t first = active ? w->route_count - count : 0;
+    size_t i = first;
+    *length = 0;
+    for (const seg_t *s = list_head(route); s; s = list_next(route, s), i++) {
+        if (!s->backward || !isfinite(s->start_hdg) || !isfinite(s->end_hdg) ||
+            !isfinite(s->start_pos.x) || !isfinite(s->start_pos.y) ||
+            !isfinite(s->end_pos.x) || !isfinite(s->end_pos.y) ||
+            (s->type != SEG_TYPE_STRAIGHT && s->type != SEG_TYPE_TURN))
+            return false;
+        const bool turn = s->type == SEG_TYPE_TURN;
+        const walker_segment_t seg = {s->start_pos, s->end_pos,
+            s->start_hdg, s->end_hdg, turn ? s->turn.r : 0, turn ? 0 : s->len,
+            turn && s->turn.right};
+        if (turn && (!isfinite(seg.radius) || seg.radius <= 0))
+            return false;
+        if (!turn) {
+            const vect2_t delta = vect2_sub(seg.end, seg.start);
+            const vect2_t forward = hdg2dir(seg.start_hdg);
+            if (!isfinite(s->len) || s->len <= 0 ||
+                fabs(s->len - vect2_abs(delta)) > .25 ||
+                vect2_dotprod(delta, forward) >= 0 ||
+                fabs(vect2_dotprod(delta, vect2_norm(forward, B_TRUE))) > .25)
+                return false;
+        }
+        if (i > first && (vect2_dist(w->route[i-1].end, seg.start) > .25 ||
+            fabs(rel_hdg(w->route[i-1].end_hdg, seg.start_hdg)) > 1))
+            return false;
+        if (active) {
+            const walker_segment_t *old = &w->route[i];
+            if (!VECT2_EQ(old->start, seg.start) || !VECT2_EQ(old->end, seg.end) ||
+                old->start_hdg != seg.start_hdg || old->end_hdg != seg.end_hdg ||
+                old->radius != seg.radius || old->length != seg.length ||
+                old->right != seg.right)
+                return false;
+        } else {
+            w->route[i] = seg;
+        }
+        *length += turn ? seg.radius * fabs(DEG2RAD(rel_hdg(seg.start_hdg,
+            seg.end_hdg))) : vect2_dist(seg.start, seg.end);
+    }
+    if (!active)
+        w->route_count = count;
+    w->route_remaining = count;
+    return isfinite(*length);
+}
+
+/* Bound the complete walking corridor, not just its endpoints. */
+static bool
+walker_envelope(const wing_walker_scene_t *sc, const wing_walker_anchor_t *a,
+    vect2_t origin, double heading, double clearance[2])
+{
+    const tug_info_t *info = sc->tug->info;
+    const double radius = walker_tug_radius(info);
+    if (radius == 0 || !isfinite(sc->nosewheel_forward) ||
+        !isfinite(sc->tire_radius) || sc->tire_radius < 0 ||
+        !isfinite(info->lift_wall_z) || !isfinite(info->apch_dist))
+        return false;
+    double reach = fabs(info->lift_wall_z) + sc->tire_radius;
+    if (info->lift_type == LIFT_TOWBAR) {
+        if (!bp_bar_geometry_valid(&info->bar, info->rear_z))
+            return false;
+        reach = hypot(info->bar.pin_z, info->bar.pin_y) + fabs(info->bar.hitch_z);
+    }
+    const vect2_t forward = hdg2dir(heading);
+    const vect2_t pin = vect2_add(origin, vect2_scmul(forward, sc->nosewheel_forward));
+    double gap[] = {INFINITY, INFINITY};
+    walker_clearance(a, pin, gap);
+    const vect2_t delta = vect2_sub(VECT2(a->x, a->y), origin);
+    const vect2_t lateral = vect2_norm(hdg2dir(a->heading), B_TRUE);
+    const double ahead = vect2_dotprod(delta, forward);
+    const double span = WING_WALKER_WALK_METERS * vect2_dotprod(lateral, forward);
+    double front = sc->nosewheel_forward, width = 0;
+    for (size_t i = 0; i < sc->outline->num_pts; i++) {
+        const vect2_t p = sc->outline->pts[i];
+        if (IS_NULL_VECT(p))
+            continue;
+        if (!isfinite(p.x) || !isfinite(p.y))
+            return false;
+        front = fmax(front, -p.y);
+        width = fmax(width, fabs(p.x));
+    }
+    if (width <= 0)
+        return false;
+    for (int i = 0; i < 2; i++) {
+        const double edge = ahead + fmin(0, i ? span : -span);
+        clearance[i] = fmin(clearance[i], fmin(edge - front,
+            gap[i] - radius - fmax(reach, fabs(info->apch_dist))));
+    }
+    return true;
+}
+
+static bool
+walker_sweep(const wing_walker_t *w, const wing_walker_scene_t *sc,
+    const wing_walker_anchor_t *a, vect2_t current, double clearance[2])
+{
+    unsigned budget = 2048;
+    for (size_t i = 0; i < w->route_count; i++) {
+        const walker_segment_t *s = &w->route[i];
+        const double sweep = s->radius == 0 ? 0 : (s->right ?
+            -normalize_hdg(s->start_hdg - s->end_hdg) :
+            normalize_hdg(s->end_hdg - s->start_hdg));
+        const double length = s->radius ? s->radius * fabs(DEG2RAD(sweep)) :
+            vect2_dist(s->start, s->end);
+        const double steps = ceil(fmax(1, fmax(length / .25, fabs(sweep))));
+        if (!isfinite(steps) || steps > budget || length <= 0 ||
+            (!s->radius && fabs(rel_hdg(s->start_hdg, s->end_hdg)) > 1))
+            return false;
+        budget -= (unsigned)steps;
+        const vect2_t center = vect2_add(s->start, vect2_scmul(
+            vect2_norm(hdg2dir(s->start_hdg), s->right), s->radius));
+        unsigned begin = 0;
+        if (i == 0) {
+            double progress;
+            if (s->radius) {
+                const vect2_t radial = vect2_sub(current, center);
+                if (fabs(vect2_abs(radial) - s->radius) > 1)
+                    return false;
+                const double angle = rel_hdg(s->start_hdg, dir2hdg(
+                    vect2_norm(radial, !s->right)));
+                progress = angle / sweep;
+            } else {
+                const vect2_t line = vect2_sub(s->end, s->start);
+                progress = vect2_dotprod(vect2_sub(current, s->start), line) /
+                    (length * length);
+            }
+            if (!isfinite(progress) || progress > 1.05)
+                return false;
+            begin = (unsigned)floor(fmax(0, fmin(1, progress)) * steps);
+        }
+        for (unsigned j = begin; j <= (unsigned)steps; j++) {
+            const double f = j / steps, h = s->start_hdg + f * sweep;
+            const vect2_t axle = s->radius ? vect2_sub(center, vect2_scmul(
+                vect2_norm(hdg2dir(h), s->right), s->radius)) :
+                vect2_add(s->start, vect2_scmul(vect2_sub(s->end, s->start), f));
+            const vect2_t origin = vect2_sub(axle, vect2_scmul(hdg2dir(h), sc->fixed_offset));
+            if (!isfinite(origin.x) || !isfinite(origin.y) ||
+                (j == (unsigned)steps && vect2_dist(axle, s->end) > .25) ||
+                !walker_envelope(sc, a, origin, h, clearance))
+                return false;
+        }
+    }
+    return true;
+}
+
+static bool
+walker_ground_path(wing_walker_t *w, const wing_walker_anchor_t *a, int side)
+{
+    const vect2_t right = vect2_norm(hdg2dir(a->heading), B_TRUE);
+    double previous = 0;
+    for (int i = 0; i <= 30; i++) {
+        const vect2_t p = vect2_add(VECT2(a->x, a->y), vect2_scmul(right,
+            side * WING_WALKER_WALK_METERS * i / 30));
+        XPLMProbeInfo_t info = {.structSize = sizeof(info)};
+        if (XPLMProbeTerrainXYZ(w->probe, p.x, 0, -p.y, &info) != xplm_ProbeHitTerrain ||
+            !isfinite(info.locationY) || !isfinite(info.normalX) ||
+            !isfinite(info.normalY) || !isfinite(info.normalZ) || info.normalY < .5 ||
+            (i && fabs(previous - info.locationY) > .25))
+            return false;
+        previous = info.locationY;
+    }
+    return true;
+}
+
+static bool
+walker_observe(wing_walker_t *w, const wing_walker_scene_t *sc, vect2_t pos,
+    double heading, double nose, pushback_step_t step, double dt)
+{
+    walker_entry_t *e = &w->entry;
+    const bool active = e->phase != WALKER_IDLE;
+    if (e->phase == WALKER_RETIRED || step < PB_STEP_GRABBING ||
+        step > PB_STEP_STOPPING || !sc || !sc->route || !sc->outline ||
+        !sc->outline->pts || !sc->tug || !sc->tug->info ||
+        !isfinite(pos.x) || !isfinite(pos.y) || !isfinite(heading) ||
+        !isfinite(nose) || nose <= 0 || !isfinite(sc->fixed_offset) ||
+        !isfinite(sc->max_speed) || sc->max_speed <= 0 ||
+        !isfinite(sc->tug->pos.pos.x) || !isfinite(sc->tug->pos.pos.y))
+        return false;
+    const size_t old_count = w->route_count;
+    const vect2_t axle = vect2_add(pos, vect2_scmul(hdg2dir(heading), sc->fixed_offset));
+    double length;
+    if (!walker_route(w, sc->route, active, &length))
+        return false;
+    if (!active) {
+        if (!w->route_count || step == PB_STEP_STOPPING)
+            return false;
+        const walker_segment_t *tail = &w->route[w->route_count-1];
+        const vect2_t dir = hdg2dir(tail->end_hdg);
+        const vect2_t origin = vect2_sub(tail->end, vect2_scmul(dir, sc->fixed_offset));
+        const double remaining = vect2_dist(axle, tail->end);
+        if (step == PB_STEP_PUSHING && fmin(remaining, length) < sc->max_speed *
+            (WING_WALKER_ENTRY_SECONDS + .25))
+            return false;
+        if (step == w->last_check && old_count == w->route_count &&
+            remaining > w->next_check)
+            return false;
+        w->last_check = step;
+        w->next_check = remaining - 1;
+        e->target = (wing_walker_anchor_t){0};
+        if (!wing_walker_anchor_capture(&e->target, origin.x, origin.y,
+            tail->end_hdg, nose, WING_WALKER_NOSE_CLEARANCE, WING_WALKER_CAPTAIN_OFFSET))
+            return false;
+    }
+    double clearance[] = {INFINITY, INFINITY};
+    if (!walker_envelope(sc, &e->target, pos, heading, clearance))
+        return false;
+    double actual[] = {INFINITY, INFINITY};
+    walker_clearance(&e->target, sc->tug->pos.pos, actual);
+    for (int i = 0; i < 2; i++)
+        clearance[i] = fmin(clearance[i], actual[i] - walker_tug_radius(sc->tug->info));
+    if (!active) {
+        if (fmax(clearance[0], clearance[1]) <= 2.5 ||
+            !walker_sweep(w, sc, &e->target, axle, clearance))
+            return false;
+        const int preferred = clearance[0] >= clearance[1] ? -1 : 1;
+        for (int i = 0; i < 2; i++) {
+            const int side = i ? -preferred : preferred;
+            if (clearance[side > 0] > 2.5 && walker_ground_path(w, &e->target, side)) {
+                e->side = side;
+                break;
+            }
+        }
+        if (!e->side)
+            return false;
+        dt = 0;
+    } else if (clearance[e->side > 0] <= 1.5) {
+        return false;
+    }
+    const vect2_t target = vect2_add(pos, vect2_scmul(hdg2dir(heading), nose));
+    do {
+        const double delta = fmin(dt, .1);
+        wing_walker_approach(e, &w->motion, delta, target.x, target.y);
+        if (!walker_draw(w, active))
+            return false;
+        dt -= delta;
+    } while (dt > 0);
+    return true;
+}
+
+void
+wing_walker_update(wing_walker_t *walker, vect2_t aircraft_pos,
+    double aircraft_heading, double aircraft_nose_forward,
+    pushback_step_t step, bool_t reconnecting, const wing_walker_scene_t *scene)
+{
+    if (walker == NULL)
+        return;
+    const wing_walker_signal_t signal =
+        wing_walker_signal_for_step(step, reconnecting != B_FALSE);
+    if (!walker->signal_initialized || signal != walker->last_signal) {
+        logMsg(BP_INFO_LOG "Wing walker signal changed to %s (step %d)",
+            wing_walker_signal_name(signal), step);
+        walker->last_signal = signal;
+        walker->signal_initialized = B_TRUE;
+    }
+    if (walker->instance == NULL)
+        return;
+    const double dt = walker_delta(walker);
+    walker_entry_t *e = &walker->entry;
+    if (signal == WING_WALKER_SIGNAL_HIDDEN) {
+        if (isfinite(dt) && !reconnecting && !walker->anchor.captured &&
+            walker_observe(walker, scene, aircraft_pos, aircraft_heading,
+                aircraft_nose_forward, step, dt))
+            return;
+        if (e->phase != WALKER_IDLE || !isfinite(dt))
+            *e = (walker_entry_t){.phase = WALKER_RETIRED};
+        walker_hide(walker);
+        return;
+    }
+    if (!walker->anchor.captured) {
+        const bool appeared = e->phase >= WALKER_APPROACH && e->phase <= WALKER_WATCH;
+        wing_walker_anchor_capture(&walker->anchor, aircraft_pos.x,
+            aircraft_pos.y, aircraft_heading, aircraft_nose_forward,
+            WING_WALKER_NOSE_CLEARANCE, WING_WALKER_CAPTAIN_OFFSET);
+        if (e->phase == WALKER_WATCH && walker->anchor.captured &&
+            !reconnecting && step == PB_STEP_STOPPED && isfinite(dt) && scene &&
+            hypot(e->target.x - walker->anchor.x, e->target.y - walker->anchor.y) <= .10 &&
+            fabs(rel_hdg(e->target.heading, walker->anchor.heading)) <= 1 &&
+            walker_observe(walker, scene, aircraft_pos, aircraft_heading,
+                aircraft_nose_forward, PB_STEP_STOPPING, 0)) {
+            walker->anchor.x = e->target.x;
+            walker->anchor.y = e->target.y;
+            walker->signal_gaze = e->gaze;
+            walker->motion.turn = 0;
+        } else if (appeared) {
+            *e = (walker_entry_t){.phase = WALKER_RETIRED};
+            walker_hide(walker);
+            return;
+        }
+        *e = (walker_entry_t){.phase = WALKER_RETIRED};
+    }
+    if (!isfinite(dt) || !walker->anchor.captured) {
+        walker_hide(walker);
+        return;
+    }
+    wing_walker_gesture(&walker->motion, signal, dt);
+    walker->signal_gaze *= exp(-dt / .18);
+    walker_draw(walker, false);
 }
 
 static int
@@ -441,6 +738,7 @@ wing_walker_depart(wing_walker_t **owner, const tug_t *tug, bool_t tug_right)
         return;
     }
     walker->motion.side = walker_departure_side(&walker->anchor, tug, tug_right);
+    walker->signal_gaze = 0;
     departing = walker;
     XPLMScheduleFlightLoop(departure_loop, -1, 1);
 }

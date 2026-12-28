@@ -18,6 +18,12 @@ def without_wing_walker(path, source):
             ("                if (!returned)\n                    wing_walker_cancel_departure();\n", 1),
         ],
         "xplane.c": [
+            ("static dr_t wing_walker_gaze_dr;\n", 1),
+            ("static float wing_walker_gaze_value;\n", 1),
+            ("""    dr_create_f(&wing_walker_gaze_dr, &wing_walker_gaze_value, B_FALSE,
+                WING_WALKER_GAZE_DATAREF);
+""", 1),
+            ("    dr_delete(&wing_walker_gaze_dr);\n", 1),
             ("static dr_t wing_walker_gesture_dr, wing_walker_turn_dr, wing_walker_stride_dr;\n", 1),
             ("static float wing_walker_gesture_value, wing_walker_turn_value, wing_walker_stride_value;\n", 1),
             ("""    dr_create_f(&wing_walker_gesture_dr, &wing_walker_gesture_value, B_FALSE,
@@ -44,6 +50,17 @@ def without_wing_walker(path, source):
             ("    wing_walker_cancel_departure();\n", 1),
         ],
         "wing_walker.h": [
+            ('#include "acf_outline.h"\n', 1),
+            ("""#define WING_WALKER_GAZE_DATAREF "bp/anim/wing_walker_gaze"
+
+/* Borrowed for this update only. NULL keeps the signal-only behavior. */
+typedef struct {
+    const list_t *route;
+    const acf_outline_t *outline;
+    const tug_t *tug;
+    double fixed_offset, nosewheel_forward, max_speed, tire_radius;
+} wing_walker_scene_t;
+""", 1),
             ('#include "tug.h"\n', 1),
             ("""#define WING_WALKER_GESTURE_DATAREF "bp/anim/wing_walker_gesture"
 #define WING_WALKER_TURN_DATAREF "bp/anim/wing_walker_turn"
@@ -65,14 +82,26 @@ void wing_walker_depart(wing_walker_t **owner, const tug_t *tug,
             assert source.count(block) == count, (name, block)
             source = source.replace(block, "")
     if name == "bp.c":
+        from hashlib import sha256
+        import subprocess
+        start = source.index("    if (bp_ls.wing_walker != NULL) {", source.index("    tug_draw(bp_ls.tug, bp.cur_t);"))
+        end = source.index("\n    }", start)
+        assert sha256(source[start:end].encode()).hexdigest() == "97890a56828274ca5ad70688b1ac1f3b3ff726c6b8e351a2b53432913adb63aa"
+        baseline = subprocess.check_output(["git", "show", "d5395fe:src/bp.c"],
+            cwd=Path(__file__).resolve().parents[1], text=True)
+        begin = baseline.index("    if (bp_ls.wing_walker != NULL) {", baseline.index("    tug_draw(bp_ls.tug, bp.cur_t);"))
+        source = source[:start] + baseline[begin:baseline.index("\n    }", begin)] + source[end:]
         after = "            const bool_t returned = tug_is_stopped(bp_ls.tug);\n            if (returned ||"
         assert source.count(after) == 1
         source = source.replace(after, "            if (tug_is_stopped(bp_ls.tug) ||")
+    if name == "wing_walker.h":
+        source = source.replace("bool_t reconnecting, const wing_walker_scene_t *scene);",
+            "bool_t reconnecting);")
     if name == "wing_walker.c":
         import subprocess
         from hashlib import sha256
         # Pin the complete visual implementation, not just its includes.
-        assert sha256(source.encode()).hexdigest() == "0f08524c929f1cad648999306fb7cb73d1954c828dfdb93a833dfa5657ce2e3c"
+        assert sha256(source.encode()).hexdigest() == "175b9fd24f81084d2d420d0f4bc39e02ae5193fef74c53c2e7f1ea43a895ea52"
         return subprocess.check_output(
             ["git", "show", "52e3e75:src/wing_walker.c"],
             cwd=Path(__file__).resolve().parents[1], text=True)

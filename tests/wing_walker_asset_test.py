@@ -82,12 +82,12 @@ def parse_obj(lines, indices):
             assert op in ("ANIM_begin", "ANIM_end", "ANIM_rotate_end", "ANIM_trans_end")
         commands.append((op, fields))
     assert offset == len(indices)
-    assert refs == {"bp/anim/wing_walker_" + s for s in ("gesture", "stride", "turn")}
+    assert refs == {"bp/anim/wing_walker_" + s for s in ("gesture", "stride", "turn", "gaze")}
     return commands
 
 
-def pose(commands, vertices, signal, gesture, turn=0, stride=0):
-    values = dict(gesture=gesture, turn=turn, stride=stride)
+def pose(commands, vertices, signal, gesture, turn=0, stride=0, gaze=0):
+    values = dict(gesture=gesture, turn=turn, stride=stride, gaze=gaze)
     matrix = [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0)]
     stack, points, lights, wands = [], [], [], []
     visible, triangles = True, 0
@@ -152,6 +152,20 @@ def test_animation(lines, vertices, indices):
         gesture = i/10
         pose(commands, vertices, 3 if 1 < gesture <= 2 else 2, gesture)
     rest = pose(commands, vertices, 2, 3)
+    for i in range(1, 21):
+        g = 3 + i / 20
+        raised = pose(commands, vertices, 1, g)
+        if i in (10, 20):
+            expected = pose(commands, vertices, 1, 1 if i == 10 else 0)
+            assert max(math.dist(a[:3], b[:3]) for a, b in zip(raised, expected)) < 1e-8
+    groups = [args[1] for op, args in commands if op == "TRIS"]
+    head = slice(len(groups[0]), len(groups[0]) + len(groups[1]))
+    nose = min(range(head.start, head.stop), key=lambda i: rest[i][2])
+    for angle in (-35, 35):
+        look = pose(commands, vertices, 2, 3, gaze=angle)
+        assert look[:head.start] == rest[:head.start] and look[head.stop:] == rest[head.stop:]
+        assert (look[nose][0] - rest[nose][0]) * angle > 0
+        assert abs(look[nose][1] - rest[nose][1]) < 1e-6
     for side in (-1, 1):
         for i in range(1, 21):
             p = pose(commands, vertices, 2, 3, turn=side*i/20)
@@ -236,7 +250,7 @@ def main():
     assert "WING_WALKER_SIGNAL_DATAREF," in runtime
     assert "dr_create_f(&wing_walker_signal_dr" in plugin
     assert "dr_delete(&wing_walker_signal_dr);" in plugin
-    for name in ("GESTURE", "TURN", "STRIDE"):
+    for name in ("GESTURE", "TURN", "STRIDE", "GAZE"):
         ref = f"WING_WALKER_{name}_DATAREF"
         assert f'#define {ref} "bp/anim/wing_walker_{name.lower()}"' in header
         assert f"{ref}," in runtime and f"{ref});" in plugin
