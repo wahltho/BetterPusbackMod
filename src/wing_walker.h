@@ -19,10 +19,20 @@
 #include "support/base.h"
 
 #include "pushback_step.h"
+#include "tug.h"
 
 typedef struct wing_walker wing_walker_t;
 
 #define WING_WALKER_SIGNAL_DATAREF "bp/anim/wing_walker_signal"
+#define WING_WALKER_GESTURE_DATAREF "bp/anim/wing_walker_gesture"
+#define WING_WALKER_TURN_DATAREF "bp/anim/wing_walker_turn"
+#define WING_WALKER_STRIDE_DATAREF "bp/anim/wing_walker_stride"
+
+void wing_walker_init(void);
+void wing_walker_shutdown(void);
+void wing_walker_cancel_departure(void);
+void wing_walker_depart(wing_walker_t **owner, const tug_t *tug,
+    bool_t tug_right);
 
 wing_walker_t *wing_walker_alloc(const char *object_path);
 void wing_walker_free(wing_walker_t *walker);

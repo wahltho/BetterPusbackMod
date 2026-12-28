@@ -92,6 +92,49 @@ test_anchor_rotates_with_initial_aircraft_heading(void)
     assert(nearly_equal(anchor.heading, 90.0));
 }
 
+static void
+test_motion(int fps, int side)
+{
+    wing_walker_motion_t m = {0};
+    const double dt = 1.0 / fps;
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_STOP, dt);
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_STANDBY, 0.225);
+    assert(nearly_equal(m.gesture, 0.5));
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_STOP, 0.225);
+    assert(m.gesture == 0);
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_STANDBY, 0.45);
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_CLEAR, 0);
+    m.side = side;
+    double previous = 0;
+    for (int i = 1; i < fps * 7; i++) {
+        assert(wing_walker_walk(&m, 0));
+        if (!wing_walker_walk(&m, dt))
+            break;
+        const double t = i * dt;
+        if (t <= 0.40)
+            assert(nearly_equal(m.gesture, 1 + t / 0.40));
+        if (t > 0.40 && t < 0.85)
+            assert(m.gesture == 2 && m.signal == WING_WALKER_SIGNAL_CLEAR);
+        if (t > 0.85 + 1e-8)
+            assert(m.signal == WING_WALKER_SIGNAL_STANDBY);
+        if (t < 1.30 - 1e-8)
+            assert(m.turn == 0);
+        if (t < 1.95)
+            assert(m.distance < 1e-8);
+        if (t > 1.95 + 1e-8)
+            assert(m.turn == side && m.gesture == 3);
+        assert(m.distance >= previous && m.distance - previous <= 1.2 * dt + 1e-8);
+        assert(m.stride >= 0 && m.stride <= 1);
+        previous = m.distance;
+    }
+    assert(fabs(m.elapsed - (side ? 5.50 : 1.30)) <= dt + 1e-8);
+    assert(nearly_equal(previous, side ? 3.60 : 0));
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_HIDDEN, dt);
+    assert(m.distance == 0 && m.signal == WING_WALKER_SIGNAL_HIDDEN);
+    wing_walker_gesture(&m, WING_WALKER_SIGNAL_CLEAR, 0.45);
+    assert(m.clear_time == 0);
+}
+
 int
 main(void)
 {
@@ -100,6 +143,10 @@ main(void)
     test_display_policy();
     test_anchor_is_captured_once_and_faces_the_aircraft();
     test_anchor_rotates_with_initial_aircraft_heading();
+    const int rates[] = {20, 30, 60, 120};
+    for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); i++)
+        for (int side = -1; side <= 1; side++)
+            test_motion(rates[i], side);
     puts("wing walker logic tests passed");
     return (0);
 }

@@ -33,6 +33,24 @@ typedef struct {
     double heading;
 } wing_walker_anchor_t;
 
+typedef struct {
+    wing_walker_signal_t signal;
+    double gesture;
+    double clear_time;
+    double elapsed;
+    double departure_time;
+    double turn;
+    double stride;
+    double distance;
+    int side;
+} wing_walker_motion_t;
+
+#define WING_WALKER_WALK_METERS 3.60
+
+void wing_walker_gesture(wing_walker_motion_t *motion,
+    wing_walker_signal_t signal, double dt);
+bool wing_walker_walk(wing_walker_motion_t *motion, double dt);
+
 wing_walker_signal_t wing_walker_signal_for_step(pushback_step_t step,
     bool reconnecting);
 

@@ -204,12 +204,15 @@ continue or **Reconnect** if the connection must be restored.
 
 The global **Display marshaller** preference controls whether the wing walker
 is used during normal operations and is enabled by default. When displayed, he
-appears at the established 30-yard nose clearance, faces the aircraft, and
-remains fixed at that original ground position even if the aircraft begins to
-taxi before he disappears. He presents STOP, STANDBY, and CLEAR signals. When
+appears at the established 30-yard nose clearance and presents animated STOP,
+STANDBY, and CLEAR signals. When
 the clear signal is visible, **Acknowledge** it in the panel.
 Acknowledgement does not shorten the established minimum signal-display time.
-After the tug departs, every stage is green and the operation is complete.
+Once the tug starts its return, the marshaller finishes the signal, lowers
+the wands and walks 3.6 m to the side. If neither side has enough clearance
+from the planned tug path, the marshaller finishes the signal in place.
+The animation does not delay the tug or operation completion. The same
+departure applies in Classic and with Fast Ground Handling enabled.
 
 With **Auto disconnect when done** enabled, the workflow is unchanged through
 the request to set the parking brake. After the brake is set, BetterPushback

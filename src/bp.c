@@ -3553,6 +3553,7 @@ bp_start(void) {
         return (B_FALSE);
     }
 
+    wing_walker_cancel_departure();
     bp.automatic_push_speed_factor = bp_pushback_speed_factor();
     bp_gather();
     bp.last_pos = bp.cur_pos;
@@ -3667,6 +3668,7 @@ bp_stop(void) {
 
 void
 bp_fini(void) {
+    wing_walker_cancel_departure();
     idle_aircraft.path[0] = '\0';
     if (bp_started && (nw_status.reason == BP_NW_NONE ||
         nw_status.reason == BP_NW_SOFT_END))
@@ -6303,6 +6305,7 @@ pb_step_clear_signal(void) {
     tug_set_clear_signal(B_FALSE, B_FALSE);
     bp.step++;
     bp.step_start_t = bp.cur_t;
+    wing_walker_depart(&bp_ls.wing_walker, bp_ls.tug, tug_clear_is_right());
 }
 
 /*
@@ -6594,6 +6597,7 @@ bp_run(float elapsed, float elapsed2, int counter, void *refcon) {
                               "\"toggle nosewheel steering\"."));
             msg_stop();
             nw_fault(BP_NW_CONTROLLER_FAILURE);
+            wing_walker_cancel_departure();
             bp_complete();
             return (0);
         }
@@ -6969,8 +6973,11 @@ bp_run(float elapsed, float elapsed2, int counter, void *refcon) {
             break;
         case PB_STEP_DRIVING_AWAY:
             bp_hint_status_str = _("Driving the tug away back to his station");
-            if (tug_is_stopped(bp_ls.tug) ||
+            const bool_t returned = tug_is_stopped(bp_ls.tug);
+            if (returned ||
                 bp.cur_t - bp.step_start_t > MAX_DRIVING_AWAY_DELAY) {
+                if (!returned)
+                    wing_walker_cancel_departure();
                 bp_complete();
                 bp_hint_status_str = NULL;
 

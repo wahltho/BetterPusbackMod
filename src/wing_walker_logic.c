@@ -60,7 +60,10 @@ wing_walker_anchor_capture(wing_walker_anchor_t *anchor,
 {
     double heading_radians, direction_x, direction_y, forward_distance;
 
-    if (anchor == NULL || anchor->captured)
+    if (anchor == NULL || anchor->captured || !isfinite(aircraft_x) ||
+        !isfinite(aircraft_y) || !isfinite(aircraft_heading) ||
+        !isfinite(aircraft_nose_forward) || !isfinite(nose_clearance) ||
+        !isfinite(captain_offset))
         return (false);
 
     aircraft_heading = fmod(aircraft_heading, 360.0);
@@ -79,4 +82,77 @@ wing_walker_anchor_capture(wing_walker_anchor_t *anchor,
     anchor->heading = aircraft_heading;
     anchor->captured = true;
     return (true);
+}
+
+static double
+clamp_unit(double x)
+{
+    return (fmax(0, fmin(x, 1)));
+}
+
+void
+wing_walker_gesture(wing_walker_motion_t *m, wing_walker_signal_t signal,
+    double dt)
+{
+    if (signal == WING_WALKER_SIGNAL_HIDDEN) {
+        *m = (wing_walker_motion_t){0};
+        return;
+    }
+    const double target = signal - 1;
+    if (m->signal == WING_WALKER_SIGNAL_HIDDEN) {
+        m->gesture = target;
+        dt = 0;
+    }
+    if (signal != m->signal)
+        m->clear_time = 0;
+    m->signal = signal;
+    const double rate = signal == WING_WALKER_SIGNAL_CLEAR ?
+        1 / 0.40 : 1 / 0.45;
+    const double delta = target - m->gesture;
+    const double step = fmin(fabs(delta), dt * rate);
+    m->gesture += copysign(step, delta);
+    if (signal == WING_WALKER_SIGNAL_CLEAR && step >= fabs(delta)) {
+        m->gesture = target;
+        m->clear_time += fmax(0, dt - step / rate);
+    }
+}
+
+bool
+wing_walker_walk(wing_walker_motion_t *m, double dt)
+{
+    const double hold = 0.45, lower = 0.45, pivot = 0.65;
+    const double ramp = 0.30, speed = 1.20, stride = 1.20;
+    const double duration = WING_WALKER_WALK_METERS / speed + ramp;
+    m->elapsed += dt;
+    if (m->elapsed >= 7)
+        return (false);
+    if (m->signal == WING_WALKER_SIGNAL_CLEAR) {
+        wing_walker_gesture(m, WING_WALKER_SIGNAL_CLEAR, dt);
+        if (m->clear_time < hold)
+            return (true);
+        dt = m->clear_time - hold;
+        m->signal = WING_WALKER_SIGNAL_STANDBY;
+    }
+    m->departure_time += dt;
+    double t = m->departure_time;
+    m->gesture = 2 + clamp_unit(t / lower);
+    if (t < lower)
+        return (true);
+    if (m->side == 0)
+        return (false);
+    t -= lower;
+    m->turn = m->side * clamp_unit(t / pivot);
+    t -= pivot;
+    if (t < 0)
+        return (true);
+    if (t < ramp)
+        m->distance = speed * t * t / (2 * ramp);
+    else if (t < duration - ramp)
+        m->distance = speed * (t - ramp / 2);
+    else {
+        const double left = fmax(0, duration - t);
+        m->distance = WING_WALKER_WALK_METERS - speed * left * left / (2 * ramp);
+    }
+    m->stride = t >= duration ? 1 : fmod(m->distance, stride) / stride;
+    return (t < duration + 0.25);
 }
