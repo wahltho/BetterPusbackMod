@@ -101,10 +101,10 @@ public:
     }
 };
 
-inline void check_owner_result(const std::string &path, DWORD result, bool valid, bool same)
+inline void check_owner_result(const std::string &path, DWORD result, bool has_owner, bool same)
 {
     if (result != ERROR_SUCCESS) cache_os_error("read cache owner: " + path, result);
-    if (!valid) fail("missing or invalid cache owner SID: " + path);
+    if (!has_owner) fail("missing cache owner SID: " + path);
     if (!same) fail("cache owner is not current user: " + path);
 }
 
@@ -132,10 +132,10 @@ inline void check_owner(HANDLE h, const std::string &path)
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     DWORD result = GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
         &owner, nullptr, nullptr, nullptr, &descriptor);
-    const bool valid = result == ERROR_SUCCESS && owner && IsValidSid(owner);
-    const bool same = valid && EqualSid(owner, reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid);
+    const bool has_owner = result == ERROR_SUCCESS && owner != nullptr;
+    const bool same = has_owner && EqualSid(owner, reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid);
     if (descriptor) LocalFree(descriptor);
-    check_owner_result(path, result, valid, same);
+    check_owner_result(path, result, has_owner, same);
 }
 
 inline FileToken file_token(HANDLE h, const std::string &path, bool directory, bool owner = true)

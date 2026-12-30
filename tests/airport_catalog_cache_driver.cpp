@@ -223,9 +223,9 @@ int main(int argc, char **argv)
         return cache_files_test(argv[2], argv[3]);
     if (argc == 2 && std::string(argv[1]) == "owner-errors") {
         using namespace bpapt::cache_detail;
-        const auto expect = [](DWORD result, bool valid, const char *message) {
+        const auto expect = [](DWORD result, bool has_owner, const char *message) {
             try {
-                check_owner_result("test-path", result, valid, false);
+                check_owner_result("test-path", result, has_owner, false);
             } catch (const std::runtime_error &e) {
                 return std::string(e.what()) == message;
             }
@@ -233,7 +233,7 @@ int main(int argc, char **argv)
         };
         check_owner_result("test-path", ERROR_SUCCESS, true, true);
         if (!expect(ERROR_ACCESS_DENIED, false, "read cache owner: test-path (Windows error 5)") ||
-            !expect(ERROR_SUCCESS, false, "missing or invalid cache owner SID: test-path") ||
+            !expect(ERROR_SUCCESS, false, "missing cache owner SID: test-path") ||
             !expect(ERROR_SUCCESS, true, "cache owner is not current user: test-path")) return 6;
         return 0;
     }
