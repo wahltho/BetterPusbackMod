@@ -11,7 +11,7 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.32`. The numeric prefix records
+This fork identifies itself as `v1.17-wahltho.33`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
@@ -377,6 +377,12 @@ preparation while the plugin is idle. Both actions are unavailable during
 active pushback or route planning. The read-only dataref
 `bp/airport_cache_ready` is 1 only when the catalog and operational plugin
 are ready for use.
+
+The shared `Output` and `caches` folders need not belong to the current user.
+Better Pushback still checks ownership of its own cache folder and files.
+On Linux and macOS, the cache path must not be group- or world-writable
+below the simulator root. For access errors, check the `Airport cache:`
+line in `Log.txt` for the affected path and reason.
 If source contents are edited while preserving the source file identity
 and its size and modification time, use **Rebuild airport cache**.
 
