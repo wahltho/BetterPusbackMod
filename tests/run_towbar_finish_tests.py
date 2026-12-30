@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='bpb-finish-') as name:
         motion_terminal_steer motion_terminal_crawl_entry motion_fault_hold
         is_towbar towbar_manual_begin towbar_origin towbar_connection_pitch towbar_update
         towbar_limit_speed towbar_main_pos towbar_finish_aligned towbar_finish
-        towbar_finish_lead towbar_finish_approach
+        towbar_finish_pair towbar_finish_lead towbar_finish_approach
         tug_speed tug_rear2acf_nw turn_nosewheel turn_nosewheel_fast reorient_aircraft
         push_at_speed push_at_speed_fast bp_run_push corr_acf_pos nearing_end
         pb_step_pushing pb_step_stopping stopping_alignment bp_stop bp_delete_all_segs""".split()
@@ -45,18 +45,35 @@ with tempfile.TemporaryDirectory(prefix='bpb-finish-') as name:
                 harness[harness.index('void XPLMSpeakString'):harness.index('static void *XPLMCreateFlightLoop')] +
                 harness[harness.index('static bool_t bp_legacy_routes'):harness.index('#include "speed_controller.inc"')])
     setup = (tests / 'motion_lifecycle_test.h').read_text()
-    (tmp / 'finish_fixture.inc').write_text(
-        preamble + '\nint bp_xp_ver = 12450;\n' +
-        fixture.definitions((src / 'tug.c').read_text(), ('tug_set_pos', 'tug_set_steering')) +
-        '\n' + fixture.definitions(bp, names) + '\n' + setup[:setup.index('static void tick(')])
-    exe = tmp / 'finish'
-    subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-O2', '-Wall', '-Wextra',
-        '-Werror', '-Wno-unused-function', '-Wno-unused-variable',
-        '-DDEBUG', '-D_GNU_SOURCE', *fixture.platform_flags, '-DXPLM200=1',
-        '-DXPLM300=1', '-DXPLM400=1', '-DSTEERING_FIXED=1', '-DFROZEN=0',
-        '-DBP_ENABLE_RUNTIME_TELEMETRY=1', f'-I{tmp}', f'-I{src}', f'-I{tests}',
-        f"-I{fixture.deps / 'sdk/4.1.1/CHeaders/XPLM'}",
-        str(tests / 'towbar_finish_test.c'),
-        *(str(fixture.support / (s + '.c')) for s in ('list', 'geom', 'math_support', 'strings')),
-        '-lm', '-o', str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+    def run(test, source, functions, tug_functions, extra=''):
+        (tmp / 'finish_fixture.inc').write_text(
+            preamble + extra + '\nint bp_xp_ver = 12450;\n' +
+            fixture.definitions((src / 'tug.c').read_text(), tug_functions) +
+            '\n' + fixture.definitions(source, functions) + '\n' +
+            setup[:setup.index('static void tick(')])
+        exe = tmp / 'finish'
+        subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-O2', '-Wall', '-Wextra',
+            '-Werror', '-Wno-unused-function', '-Wno-unused-parameter', '-Wno-unused-variable',
+            '-DDEBUG', '-D_GNU_SOURCE', *fixture.platform_flags, '-DXPLM200=1',
+            '-DXPLM300=1', '-DXPLM400=1', '-DSTEERING_FIXED=1', '-DFROZEN=0',
+            '-DBP_ENABLE_RUNTIME_TELEMETRY=1', f'-I{tmp}', f'-I{src}', f'-I{tests}',
+            f"-I{fixture.deps / 'sdk/4.1.1/CHeaders/XPLM'}",
+            str(tests / test),
+            *(str(fixture.support / (s + '.c')) for s in ('list', 'geom', 'math_support', 'strings')),
+            '-lm', '-o', str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+
+    tug_functions = ('tug_set_pos', 'tug_set_steering')
+    run('towbar_finish_test.c', bp, names, tug_functions)
+
+    # The joint profile must run through bp_run: the real frame owner resets
+    # force and samples the actual pin before the controller sees the pose.
+    # No walker scene in the SDK doubles; retain all tug position updates.
+    draw = fixture.function(bp, 'draw_tugs')
+    source = bp.replace(draw, draw[:draw.index('    if (bp_ls.wing_walker')] + '}\n')
+    functions = names + """bp_run bp_gather draw_tugs motion_prepare_frame
+        telemetry_begin_frame tug_pos_update pb_step_stopped
+        fast_brake_handoff_active fast_brake_handoff_ready""".split()
+    run('towbar_finish_pair_test.c', source, functions, tug_functions +
+        ('tug_run', 'tug_run_impl', 'tug_run_attached', 'tug_is_stopped',
+         'tug_lift_wall_off'), '\n#define wing_walker_cancel_departure() ((void)0)\n')
