@@ -413,7 +413,10 @@ Root resolve_root(const std::string &p)
 #if defined(__linux__)
     // An unversioned plugin import may bind to glibc's pre-2.3 realpath.
     char buffer[PATH_MAX];
-    if (!realpath(p.c_str(), buffer)) posix_error("resolve simulator root");
+    // Keep the plugin's realpath ABI: glibc's fortified inline overload
+    // would otherwise introduce a new __realpath_chk import.
+    auto *volatile resolve = &::realpath;
+    if (!resolve(p.c_str(), buffer)) posix_error("resolve simulator root");
     std::string path(buffer);
 #else
     char *resolved = realpath(p.c_str(), nullptr);
