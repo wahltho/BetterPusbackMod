@@ -31,7 +31,8 @@ def check_imports():
     win = link.WIN_IMPORTS
     mac = link.pairs(link.MAC_COMMON)
     assert hashlib.sha256(("\n".join(sorted(linux)) + "\n").encode()).hexdigest() == link.LINUX_UNDEFINED_SHA256
-    assert (len(linux), sum(map(len, win.values())), len(mac)) == (562, 501, 546)
+    assert (len(linux), sum(map(len, win.values())), len(mac)) == (562, 502, 546)
+    assert "DeviceIoControl" in win["kernel32.dll"]  # FSCTL_GET_REPARSE_POINT
     for symbol in ("glBegin", "glXGetProcAddress", "glewInit", "XPCreateWidget",
                    "XPLMSetGraphicsState", "XPLMBindTexture2d", "XPLMCreateWindowEx"):
         for present, allowed in (({symbol}, linux), ({symbol}, win["xplm_64.dll"]),

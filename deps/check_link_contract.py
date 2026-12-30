@@ -215,7 +215,7 @@ ChoosePixelFormat SetPixelFormat
 [kernel32.dll]
 CloseHandle CompareFileTime ConvertFiberToThread ConvertThreadToFiber CreateDirectoryW CreateEventA
 CreateEventW CreateFiber CreateFileW CreateMutexA CreateSemaphoreA CreateSemaphoreW CreateThread
-DebugBreak DeleteCriticalSection DeleteFiber DeleteFileW DuplicateHandle EnterCriticalSection
+DebugBreak DeleteCriticalSection DeleteFiber DeleteFileW DeviceIoControl DuplicateHandle EnterCriticalSection
 FindClose FindFirstFileW FindNextFileW FlushFileBuffers FormatMessageA FormatMessageW FreeLibrary
 GetACP GetConsoleMode GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId
 GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeThread GetFileAttributesExW
@@ -979,7 +979,7 @@ def main():
         need(len(LINUX_UNDEFINED) == 562 and hashlib.sha256(
             ("\n".join(sorted(LINUX_UNDEFINED)) + "\n").encode("ascii")
         ).hexdigest() == LINUX_UNDEFINED_SHA256, "frozen Linux allowlist digest mismatch")
-        need(sum(map(len, WIN_IMPORTS.values())) == 501 and len(pairs(MAC_COMMON)) == 546 and
+        need(sum(map(len, WIN_IMPORTS.values())) == 502 and len(pairs(MAC_COMMON)) == 546 and
              len(pairs(MAC_ARCH["x86_64"])) == 53 and len(pairs(MAC_ARCH["arm64"])) == 13,
              "frozen DLL/Mach-O allowlist size mismatch")
         check(args.platform, args.artifact.resolve())
