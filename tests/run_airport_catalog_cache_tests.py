@@ -67,24 +67,49 @@ def windows_cache_access_tests(exe, base):
                               capture_output=True, timeout=30)
         assert proc.returncode == 0, (operation, target, proc.returncode, proc.stdout, proc.stderr)
 
-    # A user SID deny alone cannot override the owner's implicit READ_CONTROL.
-    # Keep WRITE_DAC available for /restore, without inheriting either ACE.
+    # icacls /restore can require privileges unavailable to a normal user.
+    # Save the DACL and retain a WRITE_DAC handle before denying READ_CONTROL.
     @contextmanager
     def deny_read_control(path):
-        owner = "*S-1-3-4"
-        saved = base / (path.name + ".acl")
-
-        def acl(*args):
-            subprocess.run(["icacls", *args], cwd=path.parent, check=True,
-                           stdout=subprocess.DEVNULL, timeout=30)
-
-        acl(path.name, "/save", str(saved))
+        import ctypes as c
+        from ctypes import wintypes as w
+        kernel = c.WinDLL("kernel32", use_last_error=True)
+        security = c.WinDLL("advapi32", use_last_error=True)
+        kernel.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID,
+                                      w.DWORD, w.DWORD, w.HANDLE]
+        kernel.CreateFileW.restype = w.HANDLE
+        kernel.CloseHandle.argtypes = [w.HANDLE]
+        security.GetKernelObjectSecurity.argtypes = [w.HANDLE, w.DWORD, w.LPVOID,
+                                                     w.DWORD, c.POINTER(w.DWORD)]
+        security.SetKernelObjectSecurity.argtypes = [w.HANDLE, w.DWORD, w.LPVOID]
+        dacl = 4  # DACL_SECURITY_INFORMATION
+        access = 0x20000 | 0x40000  # READ_CONTROL | WRITE_DAC
+        handle = kernel.CreateFileW(str(path), access, 7, None, 3, 0x02000000, None)
+        if handle == w.HANDLE(-1).value:
+            raise c.WinError(c.get_last_error())
         try:
-            acl(path.name, "/grant", f"{owner}:(WDAC)")
-            acl(path.name, "/deny", f"{owner}:(RC)")
-            yield
+            def read_dacl():
+                data = c.create_string_buffer(65536)
+                size = w.DWORD()
+                if not security.GetKernelObjectSecurity(handle, dacl, data, len(data), c.byref(size)):
+                    raise c.WinError(c.get_last_error())
+                return data.raw[:size.value]
+
+            saved = read_dacl()
+            try:
+                # OWNER RIGHTS overrides the owner's implicit READ_CONTROL.
+                subprocess.run(["icacls", str(path), "/deny", "*S-1-3-4:(RC)"],
+                               check=True, stdout=subprocess.DEVNULL, timeout=30)
+                yield
+            finally:
+                if not security.SetKernelObjectSecurity(handle, dacl, saved):
+                    raise c.WinError(c.get_last_error())
+                restored = read_dacl()
+                # Windows can clear SE_DACL_AUTO_INHERITED on an explicit
+                # restore. Check the actual DACL, including every ACE flag.
+                assert restored[20:] == saved[20:], f"ACL restoration mismatch: {path}"
         finally:
-            acl(".", "/restore", str(saved))
+            kernel.CloseHandle(handle)
 
     for shared in ("Output", "Output/caches"):
         root = base / ("XP shared " + Path(shared).name)
