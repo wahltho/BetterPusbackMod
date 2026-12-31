@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.10)
 include("${CMAKE_CURRENT_LIST_DIR}/../src/plugin_version.cmake")
 
-if(NOT BP_PLUGIN_VERSION STREQUAL "${BP_UPSTREAM_VERSION}-wahltho.35")
+if(NOT BP_PLUGIN_VERSION STREQUAL "${BP_UPSTREAM_VERSION}-wahltho.36")
     message(FATAL_ERROR "Fork identity or numeric upstream baseline lost")
 endif()
-if(NOT BP_UPSTREAM_VERSION STREQUAL "v1.17")
+if(NOT BP_UPSTREAM_VERSION STREQUAL "v1.18")
     message(FATAL_ERROR "Review the update regression cases for the new baseline")
 endif()
 

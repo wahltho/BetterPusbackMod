@@ -15,3 +15,8 @@ cc -std=c99 -Wall -Wextra -Werror -I"$repo_dir/src" -I"$test_work" \
 c++ -x c++ -std=c++11 -Wall -Wextra -Werror -I"$repo_dir/src" -I"$test_work" \
     "$test_dir/release_version_test.c" -o "$test_bin"
 "$test_bin"
+
+if [ "${1:-}" = "--check-upstream" ]; then
+    latest=$(gh api repos/olivierbutler/BetterPusbackMod/releases/latest --jq .tag_name)
+    "$test_bin" "$latest"
+fi

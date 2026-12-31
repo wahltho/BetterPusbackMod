@@ -11,17 +11,20 @@ package and its published compatibility notes.
 
 ### Fork version and upstream notifications
 
-This fork identifies itself as `v1.17-wahltho.35`. The numeric prefix records
+This fork identifies itself as `v1.18-wahltho.36`. The numeric prefix records
 the latest reviewed upstream release; it does not claim complete upstream
 parity. In particular, the fork retains its independently maintained brake
 handoff. Upstream update notifications compare against that reviewed release,
-not an older ancestor Git tag or the fork suffix. Release 1.17 therefore does
+not an older ancestor Git tag or the fork suffix. Release 1.18 therefore does
 not trigger a notification, while a later release still does. Review its diff
 before replacing this fork with an upstream package.
 
 The tracked `VERSION` file supplies both the binary identity and package name.
 Advance its numeric prefix only after reviewing a new upstream release;
 increment the `wahltho` revision for subsequent fork releases.
+During upstream sync, run `tests/run_release_version_tests.sh --check-upstream`
+to check the latest published release against the reviewed baseline. The check
+never changes VERSION. The default test run stays offline.
 
 Revision 22 uses native panel graphics throughout the plugin. It requires
 XPLM 440 or newer and all eight panel functions. It does not use OpenGL,
