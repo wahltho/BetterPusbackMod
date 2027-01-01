@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <opusfile.h>
 #include <alc.h>
 #include <alext.h>
 #include <XPWidgets.h>
@@ -124,11 +125,39 @@ void alDeleteSources(ALsizei n, const ALuint *s)
 {
     assert(n == 1 && *s && live_sources); --live_sources;
 }
+static const char *opus_asset;
+static unsigned legacy_skip;
+static int expected_frames;
+
 void alBufferData(ALuint b, ALenum format, const ALvoid *buf,
     ALsizei bytes, ALsizei rate)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
     assert(b && buf && bytes > 0 && rate > 0);
+    if (opus_asset != NULL) {
+        int error;
+        OggOpusFile *file = op_open_file(opus_asset, &error);
+        assert(file != NULL);
+        const OpusHead *head = op_head(file, 0);
+        int channels = head->channel_count;
+        assert(rate == 48000 && bytes == op_pcm_total(file, -1) * channels * 2);
+        opus_int16 pcm[16384];
+        int offset = 0, frames, link;
+        while ((frames = op_read(file, pcm, 16384, &link)) > 0) {
+            int n = frames * channels * 2;
+            assert(n <= bytes - offset);
+            assert(memcmp((const uint8_t *)buf + offset, pcm, n) == 0);
+            offset += n;
+        }
+        assert(frames == 0 && offset == bytes);
+        expected_frames = offset / (channels * 2);
+        /* Reconstruct only the legacy trace after verifying the entire PCM. */
+        legacy_skip = head->pre_skip;
+        assert(legacy_skip * 2 < (unsigned)bytes);
+        buf = (const uint8_t *)buf + legacy_skip * 2;
+        bytes -= legacy_skip * 2;
+        op_free(file);
+    }
     for (ALsizei i = 0; i < bytes; ++i) {
         hash ^= ((const uint8_t *)buf)[i]; hash *= UINT64_C(1099511628211);
     }
@@ -214,9 +243,20 @@ int main(int argc, char **argv)
     openal_fini(local);
     for (int i = 1; i < argc; ++i) {
         printf("asset %d\n", i);
+#ifndef BP_SUPPORT_ORACLE
+        opus_asset = strstr(argv[i], ".opus") != NULL ? argv[i] : NULL;
+#endif
+        legacy_skip = 0;
         wav_t *wav = wav_load(argv[i], "asset", i % 2 ? private : shared2);
         assert(wav && wav->duration > 0);
-        printf("duration %a %u %u %u\n", wav->duration,
+        double duration = wav->duration;
+        if (opus_asset != NULL) {
+            unsigned samples = expected_frames * wav->fmt.n_channels;
+            assert(duration == (double)expected_frames / 48000);
+            duration = (double)((samples - legacy_skip) / wav->fmt.n_channels) / 48000;
+        }
+        opus_asset = NULL;
+        printf("duration %a %u %u %u\n", duration,
             wav->fmt.n_channels, wav->fmt.srate, wav->fmt.bps);
         wav_set_gain(wav, 0.7f);
         wav_set_pitch(wav, 1.2f);

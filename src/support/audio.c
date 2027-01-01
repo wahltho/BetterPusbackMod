@@ -367,14 +367,51 @@ failed:
 	return (B_FALSE);
 }
 
+/* opusfile returns interleaved playable samples, already past pre_skip. */
+static bool_t
+read_opus_pcm(OggOpusFile *file, int channels, opus_int16 **out, unsigned *size)
+{
+	unsigned sz = 0, cap = 0;
+	opus_int16 *pcm = NULL;
+	for (;;) {
+		int link;
+		if (cap - sz < 6000U * channels) {
+			if (cap > INT_MAX / sizeof (*pcm) - READ_BUFSZ)
+				goto fail;
+			cap += READ_BUFSZ;
+			opus_int16 *next = realloc(pcm, cap * sizeof (*pcm));
+			if (next == NULL)
+				goto fail;
+			pcm = next;
+		}
+		int frames = op_read(file, &pcm[sz], cap - sz, &link);
+		if (frames == 0)
+			break;
+		if (frames < 0 || (unsigned)frames > (cap - sz) / channels)
+			goto fail;
+		const OpusHead *head = op_head(file, link);
+		if (head == NULL || head->channel_count != channels)
+			goto fail;
+		sz += frames * channels;
+	}
+	if (sz == 0)
+		goto fail;
+	*out = pcm;
+	*size = sz;
+	return (B_TRUE);
+fail:
+	free(pcm);
+	return (B_FALSE);
+}
+
 static wav_t *
 wav_load_opus(const char *filename, alc_t *alc)
 {
-	wav_t *wav;
+	wav_t *wav = NULL;
 	int error;
 	OggOpusFile *file = op_open_file(filename, &error);
 	const OpusHead *head;
-	unsigned sz = 0, cap = 0;
+	unsigned sz = 0;
 	opus_int16 *pcm = NULL;
 
 	if (file == NULL) {
@@ -383,7 +420,8 @@ wav_load_opus(const char *filename, alc_t *alc)
 		return (NULL);
 	}
 	head = op_head(file, 0);
-	VERIFY(head != NULL);
+	if (head == NULL)
+		goto errout;
 
 	wav = safe_calloc(1, sizeof (*wav));
 	wav->alc = alc;
@@ -405,37 +443,10 @@ wav_load_opus(const char *filename, alc_t *alc)
 			goto errout;
 	}
 
-	for (;;) {
-		int op_read_sz, link;
-
-		/*
-		 * opusfile asks us to keep at least 120ms of buffer space
-		 * available, so /8 gives us 125ms
-		 */
-		if (sz + ((wav->fmt.srate * wav->fmt.n_channels) / 8) >= cap) {
-			if (cap > INT_MAX / sizeof (*pcm) - READ_BUFSZ)
-				goto errout;
-			cap += READ_BUFSZ;
-			opus_int16 *next = realloc(pcm, cap * sizeof (*pcm));
-			if (next == NULL)
-				goto errout;
-			pcm = next;
-		}
-		op_read_sz = op_read(file, &pcm[sz], cap - sz, &link);
-		if (op_read_sz > 0) {
-			const OpusHead *link_head = op_head(file, link);
-			if (link_head == NULL ||
-			    link_head->channel_count != wav->fmt.n_channels)
-				goto errout;
-			sz += op_read_sz * wav->fmt.n_channels;
-		} else
-			break;
-	}
-	wav->duration = ((double)((sz - head->pre_skip) /
-	    wav->fmt.n_channels)) / wav->fmt.srate;
-
-	if (head->pre_skip >= sz || !wav_gen_al_bufs(wav,
-	    &pcm[head->pre_skip], (sz - head->pre_skip) * sizeof (*pcm), filename))
+	if (!read_opus_pcm(file, wav->fmt.n_channels, &pcm, &sz))
+		goto errout;
+	wav->duration = (double)(sz / wav->fmt.n_channels) / wav->fmt.srate;
+	if (!wav_gen_al_bufs(wav, pcm, sz * sizeof (*pcm), filename))
 		goto errout;
 
 	free(pcm);
