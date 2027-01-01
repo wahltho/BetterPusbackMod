@@ -32,6 +32,7 @@
 
 #include "base.h"
 #define acf_file_read bp_support_acf_file_read
+#define acf_file_read_for_outline bp_support_acf_file_read_for_outline
 #define acf_file_free bp_support_acf_file_free
 #define acf_prop_find bp_support_acf_prop_find
 #define acf_file_get_version bp_support_acf_file_get_version
@@ -42,6 +43,8 @@ extern "C" {
 typedef struct acf_file acf_file_t;
 
 API_EXPORT acf_file_t *acf_file_read(const char *filename);
+/* Only the outline reader may ignore repeated acf/_wing_damp_rat entries. */
+API_EXPORT acf_file_t *acf_file_read_for_outline(const char *filename);
 API_EXPORT void acf_file_free(acf_file_t *acf);
 API_EXPORT const char *acf_prop_find(const acf_file_t *acf,
     const char *prop_path);

@@ -16,6 +16,11 @@
  * Copyright 2022 Saso Kiselkov. All rights reserved.
  */
 
+#include <errno.h>
+#include <locale.h>
+#if APL
+#include <xlocale.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -25,6 +30,48 @@
 #include "xplane.h"
 #include "acf_outline.h"
 
+/* Bound the allocation, ring traversal and all subsequent arithmetic. */
+enum { MAX_RING_DIM = 4096, MAX_RING_POINTS = 1024 * 1024 };
+
+static bool_t
+read_dimension(const char *text, int *out) {
+    char *end;
+    errno = 0;
+    long dim = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || errno == ERANGE ||
+        dim < 0 || dim > MAX_RING_DIM)
+        return (B_FALSE);
+    *out = (int)dim;
+    return (B_TRUE);
+}
+
+static bool_t
+read_number(const char *text, double *out) {
+    char *end;
+#if IBM
+    _locale_t loc = _create_locale(LC_NUMERIC, "C");
+#else
+    locale_t loc = newlocale(LC_NUMERIC_MASK, "C", NULL);
+#endif
+    if (loc == NULL)
+        return (B_FALSE);
+    errno = 0;
+#if IBM
+    double value = _strtod_l(text, &end, loc);
+    int error = errno;
+    _free_locale(loc);
+#else
+    double value = strtod_l(text, &end, loc);
+    int error = errno;
+    freelocale(loc);
+#endif
+    if (end == text || *end != '\0' || error == ERANGE ||
+        !isfinite(value) || fabs(value) > 1e6)
+        return (B_FALSE);
+    *out = value;
+    return (B_TRUE);
+}
+
 #define    READ_PROP(x, func, ...) \
     do { \
         char path[64]; \
@@ -32,16 +79,14 @@
         VERIFY3S(snprintf(path, sizeof (path), __VA_ARGS__), <=, \
             sizeof (path)); \
         str = acf_prop_find(acf, path); \
-        if (str == NULL) { \
-            logMsg(BP_INFO_LOG "Cannot parse acf file: property %s not found, aircraft outline may not well drawn",\
-                path); \
+        if (str == NULL || !func(str, &(x))) { \
+            logMsg(BP_INFO_LOG "Missing or invalid ACF outline property %s", path); \
             goto errout; \
         } \
-        x = func(str); \
     } while (0)
 
-#define    READ_INT(x, ...)    READ_PROP(x, atoi, __VA_ARGS__)
-#define    READ_FLOAT(x, ...)    READ_PROP(x, atof, __VA_ARGS__)
+#define    READ_INT(x, ...)    READ_PROP(x, read_dimension, __VA_ARGS__)
+#define    READ_FLOAT(x, ...)    READ_PROP(x, read_number, __VA_ARGS__)
 #define    READ_FEET(x, offset, ...) \
     do { \
         READ_FLOAT(x, __VA_ARGS__); \
@@ -75,12 +120,17 @@ part_outline_read(const acf_file_t *acf, const char *part_name, vect2_t *pts,
     else
         prop_val = acf_prop_find(acf, "_part/56/_part_z");
 
-    part_z = (prop_val != NULL ? FEET2MET(atof(prop_val)) : 0);
-    z_ref -= part_z;
+    part_z = 0;
+    if (prop_val != NULL && !read_number(prop_val, &part_z))
+        goto errout;
+    z_ref -= FEET2MET(part_z);
     READ_INT(r_dim, "_%s/_r_dim", part_name);
+    if (r_dim == 0 || s_dim > MAX_RING_POINTS / r_dim)
+        goto errout;
 
     for (int s = 0; s < s_dim; s++) {
         vect2_t p = VECT2(-1e10, 0);
+        vect2_t fallback = p;
 
         for (int r = 0; r < r_dim; r++) {
             vect2_t p2;
@@ -88,11 +138,14 @@ part_outline_read(const acf_file_t *acf, const char *part_name, vect2_t *pts,
                       part_name, s, r);
             READ_FEET(p2.y, z_ref, "_%s/_geo_xyz/%d,%d,2",
                       part_name, s, r);
+            if (p2.x > fallback.x)
+                fallback = p2;
             if (p2.x > p.x && (s > 0 || p2.y < p.y) &&
                 (s + 1 < s_dim || p2.y > p.y))
                 p = p2;
         }
-        pts[s] = p;
+        /* An end ring can be entirely on the same side of the CG. */
+        pts[s] = p.x == -1e10 ? fallback : p;
     }
     return (B_TRUE);
     errout:
@@ -122,6 +175,8 @@ wing_seg_outline_read(const acf_file_t *acf, int wing_nbr, vect2_t pts[4],
     READ_FLOAT(dihed, "_wing/%d/_dihed_design", wing_nbr);
     READ_FEET(root_chord, 0, "_wing/%d/_Croot", wing_nbr);
     READ_FEET(tip_chord, 0, "_wing/%d/_Ctip", wing_nbr);
+    if (semilen < 0 || root_chord <= 0 || tip_chord < 0)
+        goto errout;
     if (acf_file_get_version(acf) >= 1200) {
         READ_FEET(root.x, 0, "_wing/%d/_part_x", wing_nbr);
         READ_FEET(root.y, z_ref, "_wing/%d/_part_z", wing_nbr);
@@ -167,8 +222,9 @@ wing_outline_read(const acf_file_t *acf, int n_wing_nbrs,
     for (int i = 0; i < n_wing_nbrs; i++) {
         vect2_t tip;
         bool_t last_wing = (i + 1 == n_wing_nbrs);
-        wing_seg_outline_read(acf, wing_nbrs[i], &pts[p], &tip, z_ref,
-                              last_wing ? WING_OUTLINE_FULL : WING_OUTLINE_LEADING_EDGE);
+        if (!wing_seg_outline_read(acf, wing_nbrs[i], &pts[p], &tip, z_ref,
+                last_wing ? WING_OUTLINE_FULL : WING_OUTLINE_LEADING_EDGE))
+            return (-1);
         p += 2;
         if (last_wing) {
             p += 2;
@@ -177,8 +233,9 @@ wing_outline_read(const acf_file_t *acf, int n_wing_nbrs,
         }
     }
     for (int i = n_wing_nbrs - 2; i >= 0; i--) {
-        wing_seg_outline_read(acf, wing_nbrs[i], &pts[p], NULL, z_ref,
-                              WING_OUTLINE_TRAILING_EDGE);
+        if (!wing_seg_outline_read(acf, wing_nbrs[i], &pts[p], NULL, z_ref,
+                WING_OUTLINE_TRAILING_EDGE))
+            return (-1);
         p += 2;
     }
 
@@ -210,20 +267,27 @@ count_wings(const acf_file_t *acf, int *wing_nbrs, int n_wing_nbrs) {
          * root chord and its X offset must be greater than the X
          * offset of the previous segment.
          */
-        READ_FEET(root_chord, 0, "_wing/%d/_Croot", wing_nbrs[n]);
-
-        if (acf_file_get_version(acf) >= 1200) {
-            READ_FEET(x_arm, 0, "_wing/%d/_part_x", wing_nbrs[n]);
-        } else {
-            READ_FEET(x_arm, 0, "_wing/%d/_crib_x_arm/0",
-                      wing_nbrs[n]);
-        }
-        if (root_chord == 0 || x_arm < prev_x_arm)
-            goto errout;
+        char path[64];
+        snprintf(path, sizeof (path), "_wing/%d/_Croot", wing_nbrs[n]);
+        const char *value = acf_prop_find(acf, path);
+        if (value == NULL)
+            goto unused;
+        if (!read_number(value, &root_chord) || root_chord < 0)
+            return (-1);
+        if (root_chord == 0)
+            goto unused;
+        snprintf(path, sizeof (path), "_wing/%d/%s", wing_nbrs[n],
+            acf_file_get_version(acf) >= 1200 ? "_part_x" : "_crib_x_arm/0");
+        value = acf_prop_find(acf, path);
+        if (value == NULL || !read_number(value, &x_arm))
+            return (-1);
+        x_arm = FEET2MET(x_arm);
+        if (x_arm < prev_x_arm)
+            goto unused;
         prev_x_arm = x_arm;
 
         continue;
-        errout:
+        unused:
         for (int i = n + 1; i < n_wing_nbrs; i++)
             wing_nbrs[i - 1] = wing_nbrs[i];
         n--;
@@ -244,7 +308,7 @@ acf_outline_t *
 acf_outline_read(const char *filename) {
     ASSERT(filename != NULL);
     acf_outline_t *outline = NULL;
-    acf_file_t *acf = acf_file_read(filename);
+    acf_file_t *acf = acf_file_read_for_outline(filename);
     vect2_t *pts = NULL;
     int p, s_dim_fus;
     double z_ref;
@@ -282,29 +346,36 @@ acf_outline_read(const char *filename) {
         prop_val = acf_prop_find(acf, "_body/0/_s_dim");
     else
         prop_val = acf_prop_find(acf, "_part/56/_s_dim");
-    s_dim_fus = (prop_val != NULL ? atoi(prop_val) : 0);
+    s_dim_fus = 0;
+    if (prop_val != NULL && !read_dimension(prop_val, &s_dim_fus))
+        goto errout;
     READ_FEET(z_ref, 0, "acf/_cgZ");
 
     n_main_wings = count_wings(acf, main_wings, n_main_wings);
     n_stab_wings = count_wings(acf, stab_wings, n_stab_wings);
+    if (n_main_wings < 0 || n_stab_wings < 0 ||
+        (s_dim_fus == 0 && n_main_wings == 0 && n_stab_wings == 0))
+        goto errout;
 
     outline->num_pts = s_dim_fus + n_main_wings * 4 + n_stab_wings * 4 + 2;
     outline->pts = safe_calloc(outline->num_pts, sizeof(*pts));
 
-    if (acf_file_get_version(acf) >= 1200) {
-        part_outline_read(acf, "body/0", outline->pts, s_dim_fus,
-                          z_ref);
-    } else {
-        part_outline_read(acf, "part/56", outline->pts, s_dim_fus,
-                          z_ref);
-    }
+    if (s_dim_fus > 0 && !part_outline_read(acf,
+            acf_file_get_version(acf) >= 1200 ? "body/0" : "part/56",
+            outline->pts, s_dim_fus, z_ref))
+        goto errout;
     p = s_dim_fus;
     outline->pts[p++] = NULL_VECT2;
-    p += wing_outline_read(acf, n_main_wings, main_wings,
+    int count = wing_outline_read(acf, n_main_wings, main_wings,
                            &outline->pts[p], &outline->wingtip, z_ref);
+    if (count < 0)
+        goto errout;
+    p += count;
     outline->pts[p++] = NULL_VECT2;
-    p += wing_outline_read(acf, n_stab_wings, stab_wings,
+    count = wing_outline_read(acf, n_stab_wings, stab_wings,
                            &outline->pts[p], &outline->wingtip, z_ref);
+    if (count < 0 || (size_t)(p + count) != outline->num_pts)
+        goto errout;
 
     if (acf_prop_find(acf, "acf/_size_x") == NULL) {
         double x_dim[2] = {1e10, 0};
@@ -331,6 +402,8 @@ acf_outline_read(const char *filename) {
     } else {
         READ_FEET(outline->semispan, 0, "acf/_size_x");
         READ_FEET(outline->length, 0, "acf/_size_z");
+        if (outline->semispan < 0 || outline->length < 0)
+            goto errout;
     }
 
     acf_file_free(acf);
@@ -338,6 +411,7 @@ acf_outline_read(const char *filename) {
     return (outline);
 
     errout:
+    logMsg(BP_INFO_LOG "Cannot construct aircraft outline for %s", filename);
     if (outline != NULL)
         acf_outline_free(outline);
     if (acf != NULL)

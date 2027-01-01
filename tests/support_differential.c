@@ -178,7 +178,15 @@ static void configuration(void)
 		printf("%u ", conf_get_str(c, keys[i], &v)); s(v);
 	}
 	int i = 9; bool_t b = B_FALSE; double d = 0; float f = 0;
+#ifndef BP_SUPPORT_ORACLE
+	/* Verify strict parsing before comparing the remaining valid operations. */
+	assert(!conf_get_i(c, "int", &i) && i == 9);
+	conf_set_i(c, "int", 123);
+#endif
 	assert(conf_get_i(c, "int", &i) && i == 123);
+#ifndef BP_SUPPORT_ORACLE
+	conf_set_str(c, "int", "123junk");
+#endif
 	assert(conf_get_b(c, "bool", &b) && b);
 	assert(conf_get_d(c, "precise", &d));
 	assert(conf_get_f(c, "float", &f) && isnan(f));

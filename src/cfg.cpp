@@ -342,7 +342,7 @@ public:
 private:
   const char *lang;
   bool_t is_chinese;
-  lang_pref_t lang_pref;
+  int lang_pref;
   bool_t disco_when_done;
   bool_t display_marshaller;
   bool_t auto_expand_actions;
@@ -493,8 +493,8 @@ void SettingsWindow::LoadConfig(void) {
   }
 
   lang_pref = LANG_PREF_MATCH_REAL;
-  conf_get_i(bp_conf, "lang_pref", (int *)&lang_pref);
-  crew_lang_list.selected = lang_pref;
+  conf_get_i(bp_conf, "lang_pref", &lang_pref);
+  crew_lang_list.selected = lang_pref_from_int(lang_pref);
 
   pushback_interface_mode = bp_get_interface_mode();
   pushback_interface_list.selected = pushback_interface_mode;

@@ -33,6 +33,12 @@ typedef enum {
     LANG_PREF_MATCH_ENGLISH
 } lang_pref_t;
 
+static inline lang_pref_t
+lang_pref_from_int(int value) {
+    return (value >= LANG_PREF_MATCH_REAL && value <= LANG_PREF_MATCH_ENGLISH ?
+        (lang_pref_t)value : LANG_PREF_MATCH_REAL);
+}
+
 typedef enum {
     MSG_PLAN_START,
     MSG_PLAN_END,

@@ -76,16 +76,16 @@ strip_space(char *line)
 	size_t	len = strlen(line);
 
 	/* strip leading whitespace */
-	for (p = line; *p != 0 && isspace(*p); p++)
+	for (p = line; *p != 0 && isspace((unsigned char)*p); p++)
 		;
 	if (p != line) {
 		memmove(line, p, (len + 1) - (p - line));
 		len -= (p - line);
 	}
 
-	for (p = line + len - 1; p >= line && isspace(*p); p--)
-		;
-	p[1] = 0;
+	while (len > 0 && isspace((unsigned char)line[len - 1]))
+		len--;
+	line[len] = 0;
 }
 
 UNUSED_ATTR static ssize_t
@@ -132,7 +132,7 @@ parser_get_next_line_impl(void *fp, char **linep, size_t *linecap,
 UNUSED_ATTR static char *
 parser_get_next_quoted_str2(FILE *fp, int *linep)
 {
-	char c;
+	int c;
 	char *str = (char *)safe_calloc(1, 1);
 	size_t len = 0, cap = 0;
 
@@ -199,8 +199,10 @@ parser_get_next_quoted_str2(FILE *fp, int *linep)
 			}
 			str[len++] = c;
 		}
-		if (c == EOF)
-			break;
+		if (c == EOF) {
+			free(str);
+			return (NULL);
+		}
 	}
 
 	str[len] = 0;

@@ -114,8 +114,8 @@ unescape_percent(char *str)
 {
 	for (int i = 0, n = strlen(str); i + 2 < n; i++) {
 		/* Skip non-parseable hex digits */
-		if (str[i] == '%' && isxdigit(str[i + 1]) &&
-		    isxdigit(str[i + 2])) {
+		if (str[i] == '%' && isxdigit((unsigned char)str[i + 1]) &&
+		    isxdigit((unsigned char)str[i + 2])) {
 			char dig[3] = { str[i + 1], str[i + 2], 0 };
 			unsigned val;
 			sscanf(dig, "%x", &val);
@@ -130,7 +130,7 @@ API_EXPORT void
 strtolower(char *str)
 {
 	for (int i = 0, n = strlen(str); i < n; i++)
-		str[i] = tolower(str[i]);
+		str[i] = tolower((unsigned char)str[i]);
 }
 
 API_EXPORT void

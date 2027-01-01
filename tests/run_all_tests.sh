@@ -6,6 +6,7 @@ deps_dir=${BPB_DEPS_ROOT:-"$HOME/dev/BPB/deps"}
 
 # P5-specific exact source gate against the pinned pre-cutover product.
 python3 "$test_dir/p5_product_projection.py"
+python3 "$test_dir/run_aircraft_file_tests.py"
 python3 "$test_dir/run_support_golden_tests.py" --deps "$deps_dir"
 
 python3 "$test_dir/run_reload_safety_tests.py"

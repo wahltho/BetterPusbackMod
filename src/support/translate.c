@@ -52,6 +52,34 @@ xlate_compar(const void *a, const void *b)
 		return (1);
 }
 
+static void
+free_entry(xlate_ent_t *e)
+{
+	if (e != NULL) {
+		free(e->msgid);
+		free(e->msgstr);
+		free(e);
+	}
+}
+
+static bool_t
+finish_entry(xlate_ent_t *e)
+{
+	if (e == NULL)
+		return (B_TRUE);
+	if (e->msgid == NULL || e->msgstr == NULL)
+		return (B_FALSE);
+	if (*e->msgid == '\0') {
+		free_entry(e);
+	} else {
+		avl_index_t where;
+		if (avl_find(&tbl, e, &where) != NULL)
+			return (B_FALSE);
+		avl_insert(&tbl, e, where);
+	}
+	return (B_TRUE);
+}
+
 /**
  * Initializes the internationalization engine. You must call this before
  * starting to use any translation routines contained in this subsystem.
@@ -81,6 +109,7 @@ acfutils_xlate_init(const char *po_file)
 	FILE *fp = NULL;
 	char cmd[32];
 	xlate_ent_t *e = NULL;
+	bool_t expect_string = B_FALSE;
 
 	ASSERT(!acfutils_xlate_inited);
 	avl_create(&tbl, xlate_compar, sizeof (xlate_ent_t),
@@ -91,7 +120,7 @@ acfutils_xlate_init(const char *po_file)
 		goto errout;
 
 	while (!feof(fp)) {
-		char c;
+		int c;
 
 		do {
 			c = fgetc(fp);
@@ -110,7 +139,7 @@ acfutils_xlate_init(const char *po_file)
 			break;
 		case '"': {
 			char *str = parser_get_next_quoted_str(fp);
-			if (e == NULL) {
+			if (str == NULL || !expect_string || e == NULL) {
 				logMsg("malformed po file %s: out of place "
 				    "quoted string found", po_file);
 				free(str);
@@ -124,77 +153,46 @@ acfutils_xlate_init(const char *po_file)
 				logMsg("malformed po file %s: too many strings "
 				    "following msgid or msgstr", po_file);
 				free(str);
-				free(e->msgid);
-				free(e->msgstr);
-				free(e);
 				goto errout;
 			}
+			expect_string = B_FALSE;
 			break;
 		}
 		default:
-			VERIFY3S(fscanf(fp, "%31s", cmd), ==, 1);
+			if (expect_string || fscanf(fp, "%31s", cmd) != 1)
+				goto errout;
 			if (strcmp(cmd, "msgid") == 0) {
-				if (e != NULL) {
-					if (e->msgid == NULL ||
-					    e->msgstr == NULL) {
-						logMsg("malformed po file %s: "
-						    "incomplete msgid entry",
-						    po_file);
-						free(e->msgid);
-						free(e);
-						goto errout;
-					}
-					if (*e->msgid == 0) {
-						free(e->msgid);
-						free(e->msgstr);
-						free(e);
-					} else {
-						avl_add(&tbl, e);
-					}
-				}
-				e = calloc(1, sizeof (*e));
+				if (!finish_entry(e))
+					goto errout;
+				e = safe_calloc(1, sizeof (*e));
 			} else if (strcmp(cmd, "msgstr") == 0) {
-				if (e == NULL || e->msgid == NULL) {
+				if (e == NULL || e->msgid == NULL || e->msgstr != NULL) {
 					logMsg("malformed po file %s: "
 					    "misplaced \"msgstr\" diretive",
 					    po_file);
-					free(e);
 					goto errout;
 				}
 			} else {
 				logMsg("maformed po file %s: unknown "
 				    "directive \"%s\".", po_file, cmd);
-				free(e->msgid);
-				free(e->msgstr);
-				free(e);
 				goto errout;
 			}
+			expect_string = B_TRUE;
 			break;
 		}
 	}
 
-	if (e != NULL) {
-		if (e->msgid == NULL || e->msgstr == NULL) {
-			logMsg("malformed po file %s: incomplete msgid entry",
-			    po_file);
-			free(e->msgid);
-			free(e);
-			goto errout;
-		}
-		if (*e->msgid == 0) {
-			free(e->msgid);
-			free(e->msgstr);
-			free(e);
-		} else {
-			avl_add(&tbl, e);
-		}
-	}
+	if (ferror(fp) || !finish_entry(e))
+		goto errout;
 
 	fclose(fp);
 
 	acfutils_xlate_inited = B_TRUE;
 	return (B_TRUE);
 errout:
+	free_entry(e);
+	logMsg("Cannot load PO file %s: unreadable, incomplete or duplicate entry",
+	    po_file);
 	if (fp != NULL)
 		fclose(fp);
 

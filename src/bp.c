@@ -3076,14 +3076,14 @@ bp_state_init(void) {
 
 bool_t
 audio_sys_init(void) {
-    lang_pref_t lang_pref = LANG_PREF_MATCH_REAL;
+    int lang_pref = LANG_PREF_MATCH_REAL;
     char icao[8];
     find_nearest_airport(icao);
     if ((strcmp(icao, current_icao) != 0 ) || !mgs_initiated() ) {
         logMsg(BP_INFO_LOG "Initialising audio: At airport %s, initialising messages languages", icao);
-        (void) conf_get_i(bp_conf, "lang_pref", (int *) &lang_pref);
+        (void) conf_get_i(bp_conf, "lang_pref", &lang_pref);
         msg_fini();
-        if (!msg_init(bp_get_lang(), icao, lang_pref)) {
+        if (!msg_init(bp_get_lang(), icao, lang_pref_from_int(lang_pref))) {
             XPLMSpeakString(_("Pushback failure: error initialising audio "
                             "messages. Please reinstall BetterPushback."));
             logMsg(BP_FATAL_LOG "Error initialising audio");

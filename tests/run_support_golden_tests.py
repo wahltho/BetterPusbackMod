@@ -34,6 +34,8 @@ def sha(data):
 def source_identity():
     files = sorted(p for p in SUPPORT.rglob("*") if p.is_file())
     files.append(Path(__file__).resolve())
+    files.extend(sorted(TESTS.glob("support_*.c")))
+    files.append(TESTS / "run_support_differential_tests.py")
     return sha(json.dumps({p.relative_to(ROOT).as_posix(): sha(p.read_bytes())
                            for p in files}, sort_keys=True).encode())
 
@@ -54,6 +56,11 @@ def inputs():
         "support_mp3", "support_riff", "support_glew")]
     inventory = {p.relative_to(ROOT).as_posix(): sha(p.read_bytes())
                  for p in assets + po + codecs + fixture_sources}
+    # Keep the original inventory for historical traces; the new fixtures
+    # additionally assert strict numeric parsing and the complete Opus PCM.
+    for path in ("tests/support_differential.c", "tests/support_audio_graphics.c"):
+        inventory[path] = sha(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", "6309a3f:" + path]))
     return assets, po, sha(json.dumps(inventory, sort_keys=True).encode())
 
 

@@ -40,6 +40,33 @@ def reverse_p5(relative_path, source):
             source = source.replace(start + prepared,
                 start.split("\n", 1)[1] + '        cache_report(_("Checking airport cache"));\n', 1)
             source = source.replace(poll, "    if (message != NULL && message[0] != '\\0')\n", 1)
+    if key == "src/acf_outline.c" and "read_dimension(" in source:
+        # Pin the complete, separately tested ACF change, not just its includes.
+        import hashlib
+        import subprocess
+        assert hashlib.sha256((source + CONTRIBUTOR_NOTICE).encode()).hexdigest() == "8bec336463cc403aede76a046a869369e5399b31223a16c1d112bd7d60b69a4f"
+        source = subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", "6309a3f:src/acf_outline.c"], text=True
+        ).removesuffix(CONTRIBUTOR_NOTICE)
+    if key in ("src/bp.c", "src/cfg.cpp") and "lang_pref_from_int(" in source:
+        for after, before in (
+            ("int lang_pref", "lang_pref_t lang_pref"),
+            ("lang_pref_from_int(lang_pref)", "lang_pref"),
+            ('"lang_pref", &lang_pref', '"lang_pref", (int *) &lang_pref' if key == "src/bp.c"
+                else '"lang_pref", (int *)&lang_pref'),
+        ):
+            assert source.count(after) == 1, (key, after)
+            source = source.replace(after, before, 1)
+    if key == "src/msg.h" and "lang_pref_from_int(" in source:
+        helper = """
+static inline lang_pref_t
+lang_pref_from_int(int value) {
+    return (value >= LANG_PREF_MATCH_REAL && value <= LANG_PREF_MATCH_ENGLISH ?
+        (lang_pref_t)value : LANG_PREF_MATCH_REAL);
+}
+"""
+        assert source.count(helper) == 1
+        source = source.replace(helper, "", 1)
     for edit in PROJECTIONS.get(key, []):
         if source.count(edit["after"]) != 1:
             raise AssertionError(f"{key}: P5 projection is not an exact unique match")

@@ -18,6 +18,8 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
+#include <locale.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,6 +213,8 @@ conf_read(FILE *fp, int *errline)
 		if (!conf_parse_line(line, conf))
 			goto errout;
 	}
+	if (ferror(fp))
+		goto errout;
 	free(line);
 	return (conf);
 errout:
@@ -227,8 +231,8 @@ needs_escape(const char *str)
 	ASSERT(str != NULL);
 
 	for (unsigned i = 0, n = strlen(str); i < n; i++) {
-		if ((i == 0 && isspace(str[i])) ||
-		    (i + 1 == n && isspace(str[i]))) {
+		if ((i == 0 && isspace((unsigned char)str[i])) ||
+		    (i + 1 == n && isspace((unsigned char)str[i]))) {
 			/* String begins and ends in whitespace */
 			return (true);
 		}
@@ -336,8 +340,30 @@ conf_get_i(const conf_t *conf, const char *key, int *value)
 	ck = conf_find(conf, key, NULL);
 	if (ck == NULL || ck->type != CONF_KEY_STR)
 		return (B_FALSE);
-	*value = atoi(ck->str);
+	char *end;
+	errno = 0;
+	long parsed = strtol(ck->str, &end, 10);
+	if (end == ck->str || *end != '\0' || errno == ERANGE ||
+	    parsed < INT_MIN || parsed > INT_MAX)
+		return (B_FALSE);
+	*value = (int)parsed;
 	return (B_TRUE);
+}
+
+/* Read both legacy locale-formatted values and the portable dot format. */
+static char *
+local_decimal(const char *text)
+{
+	const char *sep = localeconv()->decimal_point;
+	const char *point = strpbrk(text, ".,");
+	if (point == NULL || (sep[0] == *point && sep[1] == '\0'))
+		return (safe_strdup(text));
+	size_t prefix = point - text;
+	char *copy = safe_malloc(strlen(text) + strlen(sep));
+	memcpy(copy, text, prefix);
+	strcpy(copy + prefix, sep);
+	strcpy(copy + prefix + strlen(sep), point + 1);
+	return (copy);
 }
 
 bool_t
@@ -355,7 +381,16 @@ conf_get_d(const conf_t *conf, const char *key, double *value)
 		*value = NAN;
 		return (true);
 	} else {
-		return (sscanf(ck->str, "%lf", value) == 1);
+		char *end, *text = local_decimal(ck->str);
+		errno = 0;
+		double parsed = strtod(text, &end);
+		bool_t valid = end != text && *end == '\0' && errno != ERANGE &&
+		    isfinite(parsed);
+		free(text);
+		if (!valid)
+			return (B_FALSE);
+		*value = parsed;
+		return (B_TRUE);
 	}
 }
 
@@ -374,7 +409,16 @@ conf_get_f(const conf_t *conf, const char *key, float *value)
 		*value = NAN;
 		return (true);
 	} else {
-		return (sscanf(ck->str, "%f", value) == 1);
+		char *end, *text = local_decimal(ck->str);
+		errno = 0;
+		float parsed = strtof(text, &end);
+		bool_t valid = end != text && *end == '\0' && errno != ERANGE &&
+		    isfinite(parsed);
+		free(text);
+		if (!valid)
+			return (B_FALSE);
+		*value = parsed;
+		return (B_TRUE);
 	}
 }
 
@@ -448,6 +492,15 @@ conf_set_common(conf_t *conf, const char *key, const char *fmt, ...)
 	ASSERT3S(n, >, 0);
 	ck->str = safe_malloc(n + 1);
 	(void) vsnprintf(ck->str, n + 1, fmt, ap2);
+	if (strchr(fmt, 'f') != NULL) {
+		const char *sep = localeconv()->decimal_point;
+		char *point = strstr(ck->str, sep);
+		if (point != NULL && *sep != '\0') {
+			char *rest = point + strlen(sep);
+			*point = '.';
+			memmove(point + 1, rest, strlen(rest) + 1);
+		}
+	}
 	va_end(ap1);
 	va_end(ap2);
 }
