@@ -36,33 +36,23 @@ bp_support_getline(char **line_p, size_t *cap_p, void *fp)
 	ASSERT(cap_p != NULL);
 	ASSERT(fp != NULL);
 
-	char *line = *line_p;
-	size_t cap = *cap_p, n = 0;
-
-	do {
-		char *p;
-
-		if (n + 1 >= cap) {
-			cap += 256;
-			line = (char *)safe_realloc(line, cap);
+	int c;
+	size_t n = 0;
+	if (*line_p == NULL)
+		*cap_p = 0;
+	while ((c = fgetc((FILE *)fp)) != EOF) {
+		if (n + 1 >= *cap_p) {
+			VERIFY(*cap_p <= PTRDIFF_MAX / 2);
+			*cap_p = *cap_p == 0 ? 256 : *cap_p * 2;
+			*line_p = (char *)safe_realloc(*line_p, *cap_p);
 		}
-		ASSERT(n < cap);
-		p = fgets(&line[n], cap - n, (FILE *)fp);
-		if (p == NULL) {
-			if (n != 0) {
-				break;
-			} else {
-				*line_p = line;
-				*cap_p = cap;
-				return (-1);
-			}
-		}
-		n = strlen(line);
-	} while (n > 0 && line[n - 1] != '\n');
-
-	*line_p = line;
-	*cap_p = cap;
-
+		(*line_p)[n++] = (char)c;
+		if (c == '\n')
+			break;
+	}
+	if (n == 0)
+		return (-1);
+	(*line_p)[n] = '\0';
 	return (n);
 }
 
@@ -109,6 +99,8 @@ parser_get_next_line_impl(void *fp, char **linep, size_t *linecap,
 		if (len == -1)
 			return (-1);
 		(*linenum)++;
+		if (memchr(*linep, 0, (size_t)len) != NULL)
+			return (-2);
 		hash = strchr(*linep, '#');
 		if (hash != NULL)
 		    *hash = '\0';
@@ -193,9 +185,13 @@ parser_get_next_quoted_str2(FILE *fp, int *linep)
 					c = val;
 				}
 			}
+			if (c <= 0 || c > UCHAR_MAX || cap > PTRDIFF_MAX / 2) {
+				free(str);
+				return (NULL);
+			}
 			if (len == cap) {
-				str = (char *)safe_realloc(str, cap + 1 + 128);
-				cap += 128;
+				cap = cap == 0 ? 128 : cap * 2;
+				str = (char *)safe_realloc(str, cap + 1);
 			}
 			str[len++] = c;
 		}

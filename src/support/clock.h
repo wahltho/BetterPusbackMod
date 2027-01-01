@@ -29,9 +29,12 @@ microclock(void)
 {
 #if	IBM
 	LARGE_INTEGER val, freq;
-	QueryPerformanceFrequency(&freq);
-	QueryPerformanceCounter(&val);
-	return ((val.QuadPart * 1000000llu) / freq.QuadPart);
+	VERIFY(QueryPerformanceFrequency(&freq) && freq.QuadPart > 0);
+	VERIFY(QueryPerformanceCounter(&val) && val.QuadPart >= 0);
+	/* Multiplying the full counter first overflows on long uptimes. */
+	uint64_t ticks = val.QuadPart, hz = freq.QuadPart;
+	return ((ticks / hz) * 1000000llu +
+	    ((ticks % hz) * 1000000llu) / hz);
 #else	/* !IBM */
 	struct timespec ts;
 	VERIFY0(clock_gettime(CLOCK_REALTIME, &ts));

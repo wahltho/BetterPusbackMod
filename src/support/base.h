@@ -327,6 +327,7 @@ safe_malloc(size_t size)
 static inline void *
 safe_calloc(size_t nmemb, size_t size)
 {
+	VERIFY(size == 0 || nmemb <= SIZE_MAX / size);
 	void *p = calloc(nmemb, size);
 	if (nmemb > 0 && size > 0) {
 		VERIFY_MSG(p != NULL, "Cannot allocate %lu bytes: "

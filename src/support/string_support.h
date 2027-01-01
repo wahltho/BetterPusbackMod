@@ -59,9 +59,12 @@ vsprintf_alloc(const char *fmt, va_list ap)
 	l = vsnprintf(NULL, 0, fmt, ap2);
 	va_end(ap2);
 
-	ASSERT(l >= 0);
-	str = (char *)safe_malloc(l + 1);
-	(void)vsnprintf(str, l + 1, fmt, ap);
+	if (l < 0)
+		return (safe_strdup(""));
+	size_t cap = (size_t)l + 1;
+	str = (char *)safe_malloc(cap);
+	if (vsnprintf(str, cap, fmt, ap) != l)
+		str[0] = '\0';
 
 	return (str);
 }

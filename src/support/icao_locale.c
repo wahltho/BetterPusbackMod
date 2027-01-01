@@ -450,8 +450,7 @@ static icao2cc_t icao2cc_table[] = {
 const char *
 icao2cc(const char *icao)
 {
-	ASSERT(icao != NULL);
-	if (!is_valid_icao_code(icao))
+	if (icao == NULL || !is_valid_icao_code(icao))
 		return (NULL);
 	/*
 	 * Doing a linear search is not particularly elegant, but the size
@@ -479,8 +478,10 @@ icao2cc(const char *icao)
 const char *
 icao2lang(const char *icao)
 {
+	if (icao == NULL)
+		return ("XX");
 	for (int i = 0; icao2cc_table[i].icao != NULL; i++) {
-		if (memcmp(icao, icao2cc_table[i].icao,
+		if (strncmp(icao, icao2cc_table[i].icao,
 		    strlen(icao2cc_table[i].icao)) == 0)
 			return (icao2cc_table[i].lang);
 	}

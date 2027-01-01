@@ -22,6 +22,8 @@ unsigned
 quadratic_solve(double a, double b, double c, double x[2])
 {
 	double tmp;
+	if (x == NULL || !isfinite(a) || !isfinite(b) || !isfinite(c))
+		return (0);
 
 	/* Actually just a linear equation. */
 	if (a == 0) {
@@ -32,6 +34,8 @@ quadratic_solve(double a, double b, double c, double x[2])
 	}
 
 	tmp = POW2(b) - 4 * a * c;
+	if (!isfinite(tmp))
+		return (0);
 	if (tmp > ROUND_ERROR) {
 		double tmp_sqrt = sqrt(tmp);
 		x[0] = (-b + tmp_sqrt) / (2 * a);
@@ -48,7 +52,8 @@ quadratic_solve(double a, double b, double c, double x[2])
 double
 fx_lin(double x, double x1, double y1, double x2, double y2)
 {
-	ASSERT3F(x1, !=, x2);
+	if (x1 == x2)
+		return (NAN);
 	return (((x - x1) / (x2 - x1)) * (y2 - y1) + y1);
 }
 

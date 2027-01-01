@@ -39,6 +39,7 @@ log_fini(void)
 {
 	free(log_prefix);
 	log_prefix = NULL;
+	log_func = NULL;
 }
 
 
@@ -60,13 +61,18 @@ log_impl_v(const char *filename, int line, const char *fmt, va_list ap)
 	va_list ap_copy;
 	char timedate[32];
 	char *buf;
-	size_t prefix_len, len;
-	struct tm *tm;
+	int prefix_len, len;
+	struct tm tm;
 	time_t t;
 
 	t = time(NULL);
-	tm = localtime(&t);
-	VERIFY(strftime(timedate, sizeof (timedate), DATE_FMT, tm) != 0);
+#if IBM
+	if (localtime_s(&tm, &t) != 0 ||
+#else
+	if (localtime_r(&t, &tm) == NULL ||
+#endif
+	    strftime(timedate, sizeof (timedate), DATE_FMT, &tm) == 0)
+		strcpy(timedate, "0000-00-00 00:00:00");
 
 	/* Can't use VERIFY here, since it uses this logging interface. */
 	if (log_func == NULL || log_prefix == NULL)
@@ -77,12 +83,18 @@ log_impl_v(const char *filename, int line, const char *fmt, va_list ap)
 	len = vsnprintf(NULL, 0, fmt, ap_copy);
 	va_end(ap_copy);
 
-	buf = (char *)malloc(prefix_len + len + 2);
-
-	(void) snprintf(buf, prefix_len + 1, PREFIX_FMT);
-	(void) vsnprintf(&buf[prefix_len], len + 1, fmt, ap);
-	(void) sprintf(&buf[strlen(buf)], "\n");
-	log_func(buf);
+	if (prefix_len < 0 || len < 0)
+		return;
+	size_t total = (size_t)prefix_len + len;
+	buf = (char *)malloc(total + 2);
+	if (buf == NULL)
+		return;
+	if (snprintf(buf, (size_t)prefix_len + 1, PREFIX_FMT) == prefix_len &&
+	    vsnprintf(&buf[prefix_len], (size_t)len + 1, fmt, ap) == len) {
+		buf[total] = '\n';
+		buf[total + 1] = '\0';
+		log_func(buf);
+	}
 
 	free(buf);
 }

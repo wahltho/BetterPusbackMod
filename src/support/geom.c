@@ -379,12 +379,14 @@ vect2vect_isect(vect2_t a, vect2_t oa, vect2_t b, vect2_t ob, bool_t confined)
 
 	det = (p1.x - p2.x) * (p3.y - p4.y) -
 	    (p1.y - p2.y) * (p3.x - p4.x);
-	if (det == 0.0)
+	if (det == 0.0 || !isfinite(det))
 		return (NULL_VECT2);
 	ca = p1.x * p2.y - p1.y * p2.x;
 	cb = p3.x * p4.y - p3.y * p4.x;
 	r.x = (ca * (p3.x - p4.x) - cb * (p1.x - p2.x)) / det;
 	r.y = (ca * (p3.y - p4.y) - cb * (p1.y - p2.y)) / det;
+	if (!isfinite(r.x) || !isfinite(r.y))
+		return (NULL_VECT2);
 
 	if (confined) {
 		if (r.x < MIN(p1.x, p2.x) - ROUND_ERROR ||
@@ -413,6 +415,8 @@ dir2hdg(vect2_t dir)
 {
 	double res;
 
+	if (IS_ZERO_VECT2(dir) || !isfinite(dir.x) || !isfinite(dir.y))
+		return (NAN);
 	if (dir.x >= 0 && dir.y >= 0)
 		res = RAD2DEG(asin(dir.x / vect2_abs(dir)));
 	else if (dir.x < 0 && dir.y >= 0)

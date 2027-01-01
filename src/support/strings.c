@@ -34,6 +34,12 @@ strsplit(const char *input, const char *sep, bool_t skip_empty, size_t *num)
 	char **result;
 	size_t i = 0, n = 0;
 	size_t seplen = strlen(sep);
+	if (seplen == 0) {
+		*num = 1;
+		result = safe_malloc(sizeof (*result));
+		result[0] = safe_strdup(input);
+		return (result);
+	}
 
 	for (const char *a = input, *b = strstr(a, sep);
 	    a != NULL; a = b + seplen, b = strstr(a, sep)) {
@@ -101,18 +107,23 @@ append_format(char **str, size_t *sz, const char *format, ...)
 	va_start(ap, format);
 	needed = vsnprintf(NULL, 0, format, ap);
 	va_end(ap);
+	if (needed < 0 || (size_t)needed >= SIZE_MAX - *sz)
+		return;
 
+	size_t cap = (size_t)needed + 1;
 	va_start(ap, format);
-	*str = safe_realloc(*str, *sz + needed + 1);
-	(void) vsnprintf(*str + *sz, needed + 1, format, ap);
-	*sz += needed;
+	*str = safe_realloc(*str, *sz + cap);
+	if (vsnprintf(*str + *sz, cap, format, ap) == needed)
+		*sz += needed;
+	else
+		(*str)[*sz] = '\0';
 	va_end(ap);
 }
 
 void
 unescape_percent(char *str)
 {
-	for (int i = 0, n = strlen(str); i + 2 < n; i++) {
+	for (size_t i = 0, n = strlen(str); i + 2 < n; i++) {
 		/* Skip non-parseable hex digits */
 		if (str[i] == '%' && isxdigit((unsigned char)str[i + 1]) &&
 		    isxdigit((unsigned char)str[i + 2])) {
@@ -129,15 +140,15 @@ unescape_percent(char *str)
 API_EXPORT void
 strtolower(char *str)
 {
-	for (int i = 0, n = strlen(str); i < n; i++)
+	for (size_t i = 0, n = strlen(str); i < n; i++)
 		str[i] = tolower((unsigned char)str[i]);
 }
 
 API_EXPORT void
 strtoupper(char *str)
 {
-	for (int i = 0, n = strlen(str); i < n; i++)
-		str[i] = toupper(str[i]);
+	for (size_t i = 0, n = strlen(str); i < n; i++)
+		str[i] = toupper((unsigned char)str[i]);
 }
 
 void
@@ -145,7 +156,8 @@ lacf_strlcpy(char *restrict dest, const char *restrict src, size_t cap)
 {
 	size_t l;
 
-	ASSERT(cap != 0);
+	if (cap == 0)
+		return;
 	/*
 	 * We MUSTN'T use strlen here, because src may be SIGNIFICANTLY
 	 * larger than dest and we don't want to measure the ENTIRE body
@@ -158,7 +170,8 @@ lacf_strlcpy(char *restrict dest, const char *restrict src, size_t cap)
 	 * "call to __builtin___strncpy_chk will always overflow destination
 	 * buffer", even when it's absolutely NOT the case.
 	 */
-	memcpy(dest, src, MIN(cap - 1, l + 1));
+	memcpy(dest, src, l);
+	dest[l] = '\0';
 	/* Insure the string is ALWAYS terminated */
 	dest[cap - 1] = '\0';
 }

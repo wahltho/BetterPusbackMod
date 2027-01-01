@@ -37,54 +37,22 @@ static const uint8_t *base64_enc_table = (uint8_t *)
 static const uint8_t *base64_enc_table_mod = (uint8_t *)
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.~";
 
-/**
- * Base64 decoding table - to be initialized by the first call to
- * base64_decode. We fill it here with 'x' values with the first byte being
- * 'U' to signal that the table is uninitialized.
- */
-static uint8_t base64_dec_table[256] = {
-  'U', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x'
-};
-
-static uint8_t base64_dec_table_mod[256] = {
-  'U', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x',
-  'x', 'x', 'x', 'x'
-};
+/* Immutable decoding avoids shared first-use state across threads. */
+static uint8_t
+decode_digit(uint8_t c, int mod)
+{
+  if (c >= 'A' && c <= 'Z')
+    return c - 'A';
+  if (c >= 'a' && c <= 'z')
+    return c - 'a' + 26;
+  if (c >= '0' && c <= '9')
+    return c - '0' + 52;
+  if (c == (mod ? '.' : '+'))
+    return 62;
+  if (c == (mod ? '~' : '/'))
+    return 63;
+  return 'x';
+}
 
 /**
  * Front-end to base64_encode2 with mod set to zero.
@@ -112,6 +80,9 @@ lacf_base64_encode2(const uint8_t *raw, size_t raw_size, uint8_t *encoded,
     int mod)
 {
   size_t i, j;
+  if (raw_size > (PTRDIFF_MAX / 4) * 3 ||
+      (raw_size != 0 && (raw == NULL || encoded == NULL)))
+    return 0;
   const uint8_t *enc_table = mod ? base64_enc_table_mod : base64_enc_table;
   const char term_char = mod ? '-' : '=';
 
@@ -152,30 +123,6 @@ lacf_base64_encode2(const uint8_t *raw, size_t raw_size, uint8_t *encoded,
 }
 
 /**
- * Internal function called by base64_decode for the first time to
- * initialize the base64_dec_table. Although initialization of this
- * buffer may not be done in a thread-safe manner, this function
- * is structured in such a way that even multiple threads executing
- * it concurrently will always arrive at the correct result (the result
- * of the initialization is always identical), so using base64_decode
- * in multi-threaded programs is ultimately safe.
- */
-static inline void
-base64_init_dec_tables (void)
-{
-  int i;
-
-  for (i = 0; i < 64; i++)
-    base64_dec_table[base64_enc_table[i]] = i;
-  for (i = 0; i < 64; i++)
-    base64_dec_table_mod[base64_enc_table_mod[i]] = i;
-
-  // mark the tables as ready
-  base64_dec_table[0] = '|';
-  base64_dec_table_mod[0] = '|';
-}
-
-/**
  * Front-end to base64_decode2 with mod set to zero.
  */
 ssize_t
@@ -199,11 +146,7 @@ ssize_t
 lacf_base64_decode2(const uint8_t *encoded, size_t encoded_size, uint8_t *raw,
     int mod)
 {
-  const uint8_t *dec_table = mod ? base64_dec_table_mod : base64_dec_table;
   const char term_char = mod ? '-' : '=';
-
-  if (base64_dec_table[0] == 'U')
-    base64_init_dec_tables ();
 
   size_t i, j;
 
@@ -215,63 +158,29 @@ lacf_base64_decode2(const uint8_t *encoded, size_t encoded_size, uint8_t *raw,
   if (!encoded_size)
     return 0;
 
-  /* decode Base64 blocks up to the last one */
-  for (i = j = 0; i + 4 < encoded_size; i+= 4, j += 3)
-    {
-      if (dec_table[encoded[i + 0]] == 'x' ||
-          dec_table[encoded[i + 1]] == 'x' ||
-          dec_table[encoded[i + 2]] == 'x' ||
-          dec_table[encoded[i + 3]] == 'x')
-        return -1;
-
-      raw[j] = (dec_table[encoded[i]] << 2) | (dec_table[encoded[i + 1]] >> 4);
-      raw[j + 1] = (dec_table[encoded[i + 1]] << 4) |
-                   (dec_table[encoded[i + 2]] >> 2);
-      raw[j + 2] = (dec_table[encoded[i + 2]] << 6) |
-                   (dec_table[encoded[i + 3]]);
-    }
-
-  /* now handle the special ending cases for the last Base64 block */
-  if (dec_table[encoded[i + 0]] != 'x' &&
-      dec_table[encoded[i + 1]] != 'x' &&
-      encoded[i + 2] == term_char && encoded[i + 3] == term_char)
-    {
-      /* single-decoded-byte end block */
-      raw[j] = (dec_table[encoded[i]] << 2) |
-               (dec_table[encoded[i + 1]] >> 4);
-      raw[j + 1] = 0;
-      raw[j + 2] = 0;
-      j += 1;
-    }
-  else if (dec_table[encoded[i + 0]] != 'x' &&
-           dec_table[encoded[i + 1]] != 'x' &&
-           dec_table[encoded[i + 2]] != 'x' && encoded[i + 3] == term_char)
-    {
-      /* two-decoded-bytes end block */
-      raw[j] = (dec_table[encoded[i]] << 2) | (dec_table[encoded[i + 1]] >> 4);
-      raw[j + 1] = (dec_table[encoded[i + 1]] << 4) |
-                   (dec_table[encoded[i + 2]] >> 2);
-      raw[j + 2] = 0;
-      j += 2;
-    }
-  else if (dec_table[encoded[i + 0]] != 'x' &&
-           dec_table[encoded[i + 1]] != 'x' &&
-           dec_table[encoded[i + 2]] != 'x' &&
-           dec_table[encoded[i + 3]] != 'x')
-    {
-      /* three-decoded-bytes end block */
-      raw[j] = (dec_table[encoded[i]] << 2) |
-               (dec_table[encoded[i + 1]] >> 4);
-      raw[j + 1] = (dec_table[encoded[i + 1]] << 4) |
-                   (dec_table[encoded[i + 2]] >> 2);
-      raw[j + 2] = (dec_table[encoded[i + 2]] << 6) |
-                   (dec_table[encoded[i + 3]]);
-      j += 3;
-    }
-  else
-    /* error decoding last block */
+  if (encoded == NULL || raw == NULL || encoded_size > PTRDIFF_MAX)
     return -1;
 
+  for (i = j = 0; i < encoded_size; i += 4)
+    {
+      uint8_t a = decode_digit(encoded[i], mod);
+      uint8_t b = decode_digit(encoded[i + 1], mod);
+      uint8_t c = decode_digit(encoded[i + 2], mod);
+      uint8_t d = decode_digit(encoded[i + 3], mod);
+      if (a == 'x' || b == 'x')
+        return -1;
+      if (c == 'x' || d == 'x')
+        {
+          if (i + 4 != encoded_size || encoded[i + 3] != term_char ||
+              (c == 'x' && encoded[i + 2] != term_char))
+            return -1;
+        }
+      raw[j++] = (a << 2) | (b >> 4);
+      if (c != 'x')
+        raw[j++] = (b << 4) | (c >> 2);
+      if (d != 'x')
+        raw[j++] = (c << 6) | d;
+    }
   return j;
 }
 

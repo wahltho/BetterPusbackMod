@@ -18,6 +18,7 @@
 
 #include <XPLMPlugin.h>
 
+#include <float.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,8 +47,12 @@ dr_find(dr_t *dr, const char *fmt, ...)
 	memset(dr, 0, sizeof (*dr));
 
 	va_start(ap, fmt);
-	vsnprintf(dr->name, sizeof (dr->name), fmt, ap);
+	int len = vsnprintf(dr->name, sizeof (dr->name), fmt, ap);
 	va_end(ap);
+	if (len <= 0 || (size_t)len >= sizeof (dr->name)) {
+		memset(dr, 0, sizeof (*dr));
+		return (B_FALSE);
+	}
 
 	dr->dr = XPLMFindDataRef(dr->name);
 	if (dr->dr == NULL) {
@@ -63,15 +68,42 @@ dr_find(dr_t *dr, const char *fmt, ...)
 }
 
 
+static int
+as_int(double value)
+{
+	if (isnan(value))
+		return (0);
+	if (value >= INT_MAX)
+		return (INT_MAX);
+	if (value <= INT_MIN)
+		return (INT_MIN);
+	return ((int)value);
+}
+
+static bool_t
+valid_range(unsigned off, unsigned num)
+{
+	return (off <= INT_MAX && num <= INT_MAX - off);
+}
+
+/* A NULL buffer queries the size instead of copying elements. */
+static int
+read_count(int n, unsigned num)
+{
+	if (n < 0)
+		return (0);
+	return (num != 0 && (unsigned)n > num ? (int)num : n);
+}
+
 int
 dr_geti_impl(const dr_t *dr, DR_DEBUG_VARS)
 {
 	if (dr->type & xplmType_Int)
 		return (XPLMGetDatai(dr->dr));
 	if (dr->type & xplmType_Float)
-		return (XPLMGetDataf(dr->dr));
+		return (as_int(XPLMGetDataf(dr->dr)));
 	if (dr->type & xplmType_Double)
-		return (XPLMGetDatad(dr->dr));
+		return (as_int(XPLMGetDatad(dr->dr)));
 	if (dr->type & (xplmType_FloatArray | xplmType_IntArray |
 	    xplmType_Data)) {
 		int i;
@@ -130,12 +162,15 @@ dr_setf_impl(const dr_t *dr, DR_DEBUG_VARS, double f)
 	    varname);
 	ASSERT_MSG(isfinite(f), "%s (%s%d: %s)", dr->name, filename, line,
 	    varname);
+	if (!isfinite(f) || (dr->type & xplmType_Float &&
+	    !(dr->type & xplmType_Double) && fabs(f) > FLT_MAX))
+		return;
 	if (dr->type & xplmType_Double)
 		XPLMSetDatad(dr->dr, f);
 	else if (dr->type & xplmType_Float)
 		XPLMSetDataf(dr->dr, f);
 	else if (dr->type & xplmType_Int)
-		XPLMSetDatai(dr->dr, f);
+		XPLMSetDatai(dr->dr, as_int(f));
 	else if (dr->type & (xplmType_FloatArray | xplmType_IntArray |
 	    xplmType_Data))
 		dr_setvf_impl(dr, filename, line, varname, &f, 0, 1);
@@ -147,23 +182,25 @@ dr_setf_impl(const dr_t *dr, DR_DEBUG_VARS, double f)
 int
 dr_getvi_impl(const dr_t *dr, DR_DEBUG_VARS, int *i, unsigned off, unsigned num)
 {
-	ASSERT(i != NULL || num == 0);
+	if (!valid_range(off, num) || (num != 0 && i == NULL))
+		return (0);
 
 	if (dr->type & xplmType_IntArray)
-		return (XPLMGetDatavi(dr->dr, i, off, num));
+		return (read_count(XPLMGetDatavi(dr->dr, num ? i : NULL,
+		    off, num), num));
 	if (dr->type & xplmType_FloatArray) {
 		float *f = safe_malloc(num * sizeof (*f));
-		int n = XPLMGetDatavf(dr->dr, num > 0 ? f : NULL, off, num);
+		int n = read_count(XPLMGetDatavf(dr->dr, num > 0 ? f : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
-				i[x] = f[x];
+				i[x] = as_int(f[x]);
 		}
 		free(f);
 		return (n);
 	}
 	if (dr->type & xplmType_Data) {
 		uint8_t *u = safe_malloc(num * sizeof (*u));
-		int n = XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num);
+		int n = read_count(XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				i[x] = u[x];
@@ -182,7 +219,8 @@ dr_getvi_impl(const dr_t *dr, DR_DEBUG_VARS, int *i, unsigned off, unsigned num)
 void
 dr_setvi_impl(const dr_t *dr, DR_DEBUG_VARS, int *i, unsigned off, unsigned num)
 {
-	ASSERT(i != NULL);
+	if (!valid_range(off, num) || num == 0 || i == NULL)
+		return;
 	DR_WRITE_CHECK(VERIFY);
 	if (dr->type & xplmType_IntArray) {
 		XPLMSetDatavi(dr->dr, i, off, num);
@@ -210,11 +248,12 @@ int
 dr_getvf_impl(const dr_t *dr, DR_DEBUG_VARS, double *df, unsigned off,
     unsigned num)
 {
-	ASSERT(df != NULL || num == 0);
+	if (!valid_range(off, num) || (num != 0 && df == NULL))
+		return (0);
 
 	if (dr->type & xplmType_IntArray) {
 		int *i = safe_malloc(num * sizeof (*i));
-		int n = XPLMGetDatavi(dr->dr, num > 0 ? i : NULL, off, num);
+		int n = read_count(XPLMGetDatavi(dr->dr, num > 0 ? i : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				df[x] = i[x];
@@ -224,7 +263,7 @@ dr_getvf_impl(const dr_t *dr, DR_DEBUG_VARS, double *df, unsigned off,
 	}
 	if (dr->type & xplmType_FloatArray) {
 		float *f = safe_malloc(num * sizeof (*f));
-		int n = XPLMGetDatavf(dr->dr, num > 0 ? f : NULL, off, num);
+		int n = read_count(XPLMGetDatavf(dr->dr, num > 0 ? f : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				df[x] = f[x];
@@ -234,7 +273,7 @@ dr_getvf_impl(const dr_t *dr, DR_DEBUG_VARS, double *df, unsigned off,
 	}
 	if (dr->type & xplmType_Data) {
 		uint8_t *u = safe_malloc(num * sizeof (*u));
-		int n = XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num);
+		int n = read_count(XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				df[x] = u[x];
@@ -254,11 +293,12 @@ int
 dr_getvf32_impl(const dr_t *dr, DR_DEBUG_VARS, float *ff, unsigned off,
     unsigned num)
 {
-	ASSERT(ff != NULL || num == 0);
+	if (!valid_range(off, num) || (num != 0 && ff == NULL))
+		return (0);
 
 	if (dr->type & xplmType_IntArray) {
 		int *i = safe_malloc(num * sizeof (*i));
-		int n = XPLMGetDatavi(dr->dr, num > 0 ? i : NULL, off, num);
+		int n = read_count(XPLMGetDatavi(dr->dr, num > 0 ? i : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				ff[x] = i[x];
@@ -267,12 +307,12 @@ dr_getvf32_impl(const dr_t *dr, DR_DEBUG_VARS, float *ff, unsigned off,
 		return (n);
 	}
 	if (dr->type & xplmType_FloatArray) {
-		int n = XPLMGetDatavf(dr->dr, ff, off, num);
+		int n = read_count(XPLMGetDatavf(dr->dr, num > 0 ? ff : NULL, off, num), num);
 		return (n);
 	}
 	if (dr->type & xplmType_Data) {
 		uint8_t *u = safe_malloc(num * sizeof (*u));
-		int n = XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num);
+		int n = read_count(XPLMGetDatab(dr->dr, num > 0 ? u : NULL, off, num), num);
 		if (num != 0) {
 			for (int x = 0; x < n; x++)
 				ff[x] = u[x];
@@ -292,16 +332,20 @@ void
 dr_setvf_impl(const dr_t *dr, DR_DEBUG_VARS, double *df, unsigned off,
     unsigned num)
 {
-	ASSERT(df != NULL);
+	if (!valid_range(off, num) || num == 0 || df == NULL)
+		return;
 	DR_WRITE_CHECK(VERIFY);
 	for (unsigned x = 0; x < num; x++) {
 		ASSERT_MSG(!isnan(df[x]), "%s[%d]", dr->name, x);
 		ASSERT_MSG(isfinite(df[x]), "%s[%d]", dr->name, x);
+		if (!isfinite(df[x]) || (dr->type & xplmType_FloatArray &&
+		    !(dr->type & xplmType_IntArray) && fabs(df[x]) > FLT_MAX))
+			return;
 	}
 	if (dr->type & xplmType_IntArray) {
 		int *i = safe_malloc(num * sizeof (*i));
 		for (unsigned x = 0; x < num; x++)
-			i[x] = df[x];
+			i[x] = as_int(df[x]);
 		XPLMSetDatavi(dr->dr, i, off, num);
 		free(i);
 	} else if (dr->type & xplmType_FloatArray) {
@@ -313,7 +357,7 @@ dr_setvf_impl(const dr_t *dr, DR_DEBUG_VARS, double *df, unsigned off,
 	} else if (dr->type & xplmType_Data) {
 		uint8_t *u = safe_malloc(num * sizeof (*u));
 		for (unsigned x = 0; x < num; x++)
-			u[x] = df[x];
+			u[x] = (uint8_t)as_int(df[x]);
 		XPLMSetDatab(dr->dr, u, off, num);
 		free(u);
 	} else {
@@ -328,16 +372,19 @@ void
 dr_setvf32_impl(const dr_t *dr, DR_DEBUG_VARS, float *ff, unsigned off,
     unsigned num)
 {
-	ASSERT(ff != NULL);
+	if (!valid_range(off, num) || num == 0 || ff == NULL)
+		return;
 	DR_WRITE_CHECK(VERIFY);
 	for (unsigned x = 0; x < num; x++) {
 		ASSERT_MSG(!isnan(ff[x]), "%s[%d]", dr->name, x);
 		ASSERT_MSG(isfinite(ff[x]), "%s[%d]", dr->name, x);
+		if (!isfinite(ff[x]))
+			return;
 	}
 	if (dr->type & xplmType_IntArray) {
 		int *i = safe_malloc(num * sizeof (*i));
 		for (unsigned x = 0; x < num; x++)
-			i[x] = ff[x];
+			i[x] = as_int(ff[x]);
 		XPLMSetDatavi(dr->dr, i, off, num);
 		free(i);
 	} else if (dr->type & xplmType_FloatArray) {
@@ -345,7 +392,7 @@ dr_setvf32_impl(const dr_t *dr, DR_DEBUG_VARS, float *ff, unsigned off,
 	} else if (dr->type & xplmType_Data) {
 		uint8_t *u = safe_malloc(num * sizeof (*u));
 		for (unsigned x = 0; x < num; x++)
-			u[x] = ff[x];
+			u[x] = (uint8_t)as_int(ff[x]);
 		XPLMSetDatab(dr->dr, u, off, num);
 		free(u);
 	} else {
@@ -362,11 +409,32 @@ dr_gets_impl(const dr_t *dr, DR_DEBUG_VARS, char *str, size_t cap)
 	int n;
 
 	DR_TYPE_CHECK(VERIFY, xplmType_Data);
-	n = XPLMGetDatab(dr->dr, str, 0, cap > 0 ? cap - 1 : 0);
-	if (cap != 0)
-		str[n] = '\0';	/* make sure it's properly terminated */
-
-	return (n);
+	if (cap == 0) {
+		/* A byte dataref may contain a terminator, padding, or neither. */
+		char block[256];
+		int total = XPLMGetDatab(dr->dr, NULL, 0, 0);
+		if (total < 0 || total == INT_MAX)
+			return (0);
+		for (int off = 0; off < total; ) {
+			int count = MIN(total - off, (int)sizeof (block));
+			n = read_count(XPLMGetDatab(dr->dr, block, off, count),
+			    count);
+			if (n == 0)
+				return (0);
+			const char *end = memchr(block, 0, n);
+			if (end != NULL)
+				return (off + (int)(end - block) + 1);
+			off += n;
+		}
+		return (total + 1);
+	}
+	if (str == NULL)
+		return (0);
+	int count = cap > INT_MAX ? INT_MAX - 1 : (int)(cap - 1);
+	n = count == 0 ? 0 :
+	    read_count(XPLMGetDatab(dr->dr, str, 0, count), count);
+	str[n] = '\0';
+	return ((int)strlen(str) + 1);
 }
 
 
@@ -462,10 +530,13 @@ read_ ## typename ## _array_cb(void *refcon, typename *out_values, int off, \
 	ASSERT(dr != NULL); \
 	ASSERT_MSG(dr->type & xplmType_ ## xp_typename, "%s", dr->name); \
  \
+	if (off < 0 || count < 0 || (out_values != NULL && \
+	    (count == 0 || count > INT_MAX - off))) \
+		return (0); \
 	if (dr->read_array_cb != NULL) { \
 		int ret = dr->read_array_cb(dr, out_values, off, count); \
 		if (ret >= 0) \
-			return (ret); \
+			return (out_values == NULL ? ret : MIN(ret, count)); \
 	} \
 	ASSERT_MSG(dr->value != NULL, "%s", dr->name); \
 	if (out_values == NULL) \
@@ -499,7 +570,8 @@ write_ ## typename ## _array_cb(void *refcon, typename *in_values, int off, \
 	ASSERT(dr != NULL); \
 	ASSERT_MSG(dr->type & xplmType_ ## xp_typename, "%s", dr->name); \
 	ASSERT_MSG(dr->writable, "%s", dr->name); \
-	ASSERT_MSG(in_values != NULL || count == 0, "%s", dr->name); \
+	if (off < 0 || count <= 0 || count > INT_MAX - off || in_values == NULL) \
+		return; \
  \
 	if (dr->write_array_cb != NULL) { \
 		dr->write_array_cb(dr, in_values, off, count); \
@@ -544,10 +616,13 @@ read_double_array_cb(void *refcon, float *out_values, int off, int count)
 	ASSERT(dr != NULL);
 	ASSERT_MSG(dr->type & xplmType_FloatArray, "%s", dr->name);
 
+	if (off < 0 || count < 0 || (out_values != NULL &&
+	    (count == 0 || count > INT_MAX - off)))
+		return (0);
 	if (dr->read_array_cb != NULL) {
 		int ret = dr->read_array_cb(dr, out_values, off, count);
 		if (ret >= 0)
-			return (ret);
+			return (out_values == NULL ? ret : MIN(ret, count));
 	}
 	ASSERT_MSG(dr->value != NULL, "%s", dr->name);
 	if (out_values == NULL)
@@ -557,8 +632,10 @@ read_double_array_cb(void *refcon, float *out_values, int off, int count)
 		    (dr->stride != 0 ? dr->stride : sizeof (double));
 		count = MIN(count, dr->count - off);
 		for (int i = 0; i < count; i++) {
-			out_values[i] =
-			    *(double *)(dr->value + ((off + i) * stride));
+			double value;
+			memcpy(&value, dr->value + ((off + i) * stride),
+			    sizeof (value));
+			out_values[i] = value;
 		}
 	} else {
 		return (0);
@@ -575,7 +652,8 @@ write_double_array_cb(void *refcon, float *in_values, int off, int count)
 	ASSERT(dr != NULL);
 	ASSERT_MSG(dr->type & xplmType_FloatArray, "%s", dr->name);
 	ASSERT_MSG(dr->writable, "%s", dr->name);
-	ASSERT_MSG(in_values != NULL || count == 0, "%s", dr->name);
+	if (off < 0 || count <= 0 || count > INT_MAX - off || in_values == NULL)
+		return;
 
 	if (dr->write_array_cb != NULL) {
 		dr->write_array_cb(dr, in_values, off, count);
@@ -587,8 +665,9 @@ write_double_array_cb(void *refcon, float *in_values, int off, int count)
 		    (dr->stride != 0 ? dr->stride : sizeof (double));
 		count = MIN(count, dr->count - off);
 		for (int i = 0; i < count; i++) {
-			*(double *)(dr->value + ((off + i) * stride)) =
-			    in_values[i];
+			double value = in_values[i];
+			memcpy(dr->value + ((off + i) * stride), &value,
+			    sizeof (value));
 		}
 	}
 }
@@ -607,7 +686,11 @@ dr_create_common(dr_t *dr, XPLMDataTypeID type, void *value,
 
 	memset(dr, 0, sizeof (*dr));
 
-	vsnprintf(dr->name, sizeof (dr->name), fmt, ap);
+	int len = vsnprintf(dr->name, sizeof (dr->name), fmt, ap);
+	VERIFY(len > 0 && (size_t)len < sizeof (dr->name));
+	VERIFY(cfg.count <= INT_MAX);
+	VERIFY(cfg.count < 2 || cfg.stride <=
+	    (SIZE_MAX - sizeof (double)) / (cfg.count - 1));
 
 	dr->dr = XPLMRegisterDataAccessor(dr->name, type, cfg.writable,
 	    read_int_cb, write_int_cb, read_float_cb, write_float_cb,

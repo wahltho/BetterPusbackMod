@@ -160,6 +160,8 @@ conf_parse_line(char *line, conf_t *conf)
 	}
 	strip_space(line);
 	strip_space(&sep[1]);
+	if (unescape && strstr(&sep[1], "%00") != NULL)
+		return (B_FALSE);
 
 	srch.key = safe_malloc(strlen(line) + 1);
 	srch.type = type;
@@ -207,8 +209,11 @@ conf_read(FILE *fp, int *errline)
 	ASSERT(fp != NULL);
 	conf = conf_create_empty();
 	while (!feof(fp)) {
-		if (parser_get_next_file_line(fp, &line, &linecap,
-		    &linenum) <= 0)
+		ssize_t len = parser_get_next_file_line(fp, &line, &linecap,
+		    &linenum);
+		if (len < -1)
+			goto errout;
+		if (len <= 0)
 			break;
 		if (!conf_parse_line(line, conf))
 			goto errout;
@@ -230,7 +235,7 @@ needs_escape(const char *str)
 {
 	ASSERT(str != NULL);
 
-	for (unsigned i = 0, n = strlen(str); i < n; i++) {
+	for (size_t i = 0, n = strlen(str); i < n; i++) {
 		if ((i == 0 && isspace((unsigned char)str[i])) ||
 		    (i + 1 == n && isspace((unsigned char)str[i]))) {
 			/* String begins and ends in whitespace */
@@ -252,7 +257,8 @@ conf_write(const conf_t *conf, FILE *fp)
 	size_t cap = 0;
 	ASSERT(fp != NULL);
 	CURL *curl = curl_easy_init();
-	ASSERT(curl != NULL);
+	if (curl == NULL)
+		return (B_FALSE);
 	ASSERT(conf != NULL);
 
 	if (fprintf(fp, "# libacfutils configuration file - "
@@ -269,6 +275,8 @@ conf_write(const conf_t *conf, FILE *fp)
 					goto errout;
 			} else {
 				char *str = curl_easy_escape(curl, ck->str, 0);
+				if (str == NULL)
+					goto errout;
 				int result = fprintf(fp, "%s %%= %s\n",
 				    ck->key, str);
 				curl_free(str);
@@ -286,8 +294,11 @@ conf_write(const conf_t *conf, FILE *fp)
 			}
 			act = lacf_base64_encode(ck->data.buf, ck->data.sz,
 			    (uint8_t *)data_buf);
+			if (act == 0 || act != req)
+				goto errout;
 			data_buf[act] = '\0';
-			fprintf(fp, "%s`%s\n", ck->key, data_buf);
+			if (fprintf(fp, "%s`%s\n", ck->key, data_buf) < 0)
+				goto errout;
 			break;
 		}
 		default:
@@ -456,6 +467,7 @@ conf_set_str(conf_t *conf, const char *key, const char *value)
 		strtolower(ck->key);
 		avl_insert(&conf->tree, ck, where);
 	}
+	char *replacement = value != NULL ? safe_strdup(value) : NULL;
 	ck_free_value(ck);
 	if (value == NULL) {
 		avl_remove(&conf->tree, ck);
@@ -464,7 +476,7 @@ conf_set_str(conf_t *conf, const char *key, const char *value)
 		return;
 	} else {
 		ck->type = CONF_KEY_STR;
-		ck->str = safe_strdup(value);
+		ck->str = replacement;
 	}
 }
 
@@ -478,6 +490,20 @@ conf_set_common(conf_t *conf, const char *key, const char *fmt, ...)
 
 	va_start(ap1, fmt);
 	va_copy(ap2, ap1);
+	n = vsnprintf(NULL, 0, fmt, ap1);
+	va_end(ap1);
+	if (n <= 0) {
+		va_end(ap2);
+		return;
+	}
+	size_t cap = (size_t)n + 1;
+	char *text = safe_malloc(cap);
+	int written = vsnprintf(text, cap, fmt, ap2);
+	va_end(ap2);
+	if (written != n) {
+		free(text);
+		return;
+	}
 
 	if (ck == NULL) {
 		ck = safe_calloc(1, sizeof (*ck));
@@ -488,10 +514,7 @@ conf_set_common(conf_t *conf, const char *key, const char *fmt, ...)
 		ck_free_value(ck);
 	}
 	ck->type = CONF_KEY_STR;
-	n = vsnprintf(NULL, 0, fmt, ap1);
-	ASSERT3S(n, >, 0);
-	ck->str = safe_malloc(n + 1);
-	(void) vsnprintf(ck->str, n + 1, fmt, ap2);
+	ck->str = text;
 	if (strchr(fmt, 'f') != NULL) {
 		const char *sep = localeconv()->decimal_point;
 		char *point = strstr(ck->str, sep);
@@ -501,8 +524,6 @@ conf_set_common(conf_t *conf, const char *key, const char *fmt, ...)
 			memmove(point + 1, rest, strlen(rest) + 1);
 		}
 	}
-	va_end(ap1);
-	va_end(ap2);
 }
 
 void

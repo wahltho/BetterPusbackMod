@@ -239,6 +239,15 @@ def exercise(work, binaries, assets, translations, reference, vm):
         for asset in (assets[0], assets[-1], CODECS / "mono.mp3"):
             cases.append((None, "audio", ["--failure-path", asset], False))
         cases.append((None, "audio", ["--incompatible-links", CODECS / "mixed-links.opus"], False))
+        # Exercise the same rejected-clip cleanup path with malformed PCM.
+        import struct
+        for rate, samples in ((0, b"\x00\x00"), (48000, b"")):
+            wav = work / f"bad-pcm-{rate}.wav"
+            wav.write_bytes(struct.pack(
+                "<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(samples), b"WAVE",
+                b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16, b"data",
+                len(samples)) + samples)
+            cases.append((None, "audio", ["--incompatible-links", wav], False))
     for case in FAILURES:
         cases.append((case, "support_dataref_differential", [case], True))
     if vm:

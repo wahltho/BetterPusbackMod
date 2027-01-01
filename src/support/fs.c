@@ -23,33 +23,51 @@
  * Copyright 2023 Saso Kiselkov. All rights reserved.
  */
 
+#if IBM && !defined(_WIN32_WINNT)
+#define _WIN32_WINNT 0x0602
+#endif
 #include <errno.h>
 #include "fs.h"
 #include "parser.h"
 #if IBM
-#include <strsafe.h>
+static WCHAR *
+wide_path(const char *path, size_t extra)
+{
+	if (path == NULL) {
+		errno = EINVAL;
+		return (NULL);
+	}
+	int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path,
+	    -1, NULL, 0);
+	if (len <= 1) {
+		errno = EINVAL;
+		return (NULL);
+	}
+	WCHAR *wide = safe_calloc((size_t)len + extra, sizeof (*wide));
+	if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
+	    wide, len) != len) {
+		free(wide);
+		errno = EINVAL;
+		return (NULL);
+	}
+	return (wide);
+}
 #endif
 void
 fix_pathsep(char *str)
 {
-	for (int i = 0, n = strlen(str); i < n; i++) {
-#if	IBM
-		if (str[i] == '/')
-			str[i] = '\\';
-#else	/* !IBM */
-		if (str[i] == '\\')
-			str[i] = '/';
-#endif	/* !IBM */
+	char *out = str;
+	for (const char *p = str; *p != '\0'; p++) {
+		char c = (*p == '/' || *p == '\\') ? DIRSEP : *p;
+		if (c == DIRSEP && out != str && out[-1] == DIRSEP
+#if IBM
+		    && out != str + 1	/* preserve UNC prefix */
+#endif
+		    )
+			continue;
+		*out++ = c;
 	}
-	/* Eliminate duplicate '//' and '\\' */
-	for (char *elem = str; *elem != '\0';) {
-		if (elem[0] == DIRSEP && elem[1] == DIRSEP) {
-			/* Move the rest up one, to delete the duplicate */
-			memmove(elem, &elem[1], strlen(&elem[1]) + 1);
-		} else {
-			elem++;
-		}
-	}
+	*out = '\0';
 }
 
 char *
@@ -65,22 +83,29 @@ mkpathname_v(const char *comp, va_list ap)
 	len = strlen(comp);
 	for (const char *c = va_arg(ap2, const char *); c != NULL;
 	    c = va_arg(ap2, const char *)) {
-		len += 1 + strlen(c);
+		size_t part = strlen(c);
+		VERIFY(len < SIZE_MAX - 1 && part <= SIZE_MAX - len - 2);
+		len += 1 + part;
 	}
 	va_end(ap2);
 
 	str = safe_malloc(len + 1);
-	n += snprintf(str, len + 1, "%s", comp);
+	n = strlen(comp);
+	memcpy(str, comp, n);
 	for (const char *c = va_arg(ap, const char *); c != NULL;
 	    c = va_arg(ap, const char *)) {
 		ASSERT(n < len);
-		n += snprintf(&str[n], len - n + 1, "%c%s", DIRSEP, c);
+		size_t part = strlen(c);
+		str[n++] = DIRSEP;
+		memcpy(&str[n], c, part);
+		n += part;
 		/* kill a trailing directory separator */
 		if (str[n - 1] == DIRSEP) {
 			str[n - 1] = 0;
 			n--;
 		}
 	}
+	str[n] = '\0';
 	/* eliminate duplicate and flipped path separators */
 	fix_pathsep(str);
 
@@ -104,19 +129,21 @@ bool_t
 file_exists(const char *filename, bool_t *isdir)
 {
 #if	IBM
-	unsigned len = strlen(filename);
-	WCHAR *filenameT = safe_calloc(len + 1, sizeof (*filenameT));
-	DWORD attr;
-
-	MultiByteToWideChar(CP_UTF8, 0, filename, -1, filenameT, len + 1);
-	attr = GetFileAttributesW(filenameT);
 	if (isdir != NULL)
-		*isdir = !!(attr & FILE_ATTRIBUTE_DIRECTORY);
+		*isdir = B_FALSE;
+	WCHAR *filenameT = wide_path(filename, 0);
+	if (filenameT == NULL)
+		return (B_FALSE);
+	DWORD attr = GetFileAttributesW(filenameT);
 	if (attr == INVALID_FILE_ATTRIBUTES) {
-		errno = ENOENT;	/* fake an errno value */
+		DWORD err = GetLastError();
+		errno = (err == ERROR_FILE_NOT_FOUND ||
+		    err == ERROR_PATH_NOT_FOUND) ? ENOENT : EACCES;
 		free(filenameT);
 		return (B_FALSE);
 	}
+	if (isdir != NULL)
+		*isdir = !!(attr & FILE_ATTRIBUTE_DIRECTORY);
 	free(filenameT);
 	return (B_TRUE);
 #else	/* !IBM */
@@ -142,53 +169,75 @@ create_directory(const char *dirname)
 	ASSERT(dirname != NULL);
 #if	IBM
 	DWORD err;
-	unsigned len = strlen(dirname);
-	WCHAR *dirnameW = safe_calloc(len + 1, sizeof (*dirnameW));
-
-	MultiByteToWideChar(CP_UTF8, 0, dirname, -1, dirnameW, len + 1);
-	if (!CreateDirectoryW(dirnameW, NULL) &&
-	    (err = GetLastError()) != ERROR_ALREADY_EXISTS) {
+	WCHAR *dirnameW = wide_path(dirname, 0);
+	if (dirnameW == NULL)
+		return (B_FALSE);
+	err = CreateDirectoryW(dirnameW, NULL) ? ERROR_SUCCESS : GetLastError();
+	free(dirnameW);
+	if (err == ERROR_SUCCESS)
+		return (B_TRUE);
+	if (err != ERROR_ALREADY_EXISTS) {
 		win_perror(err, "Error creating directory %s", dirname);
-		free(dirnameW);
 		return (B_FALSE);
 	}
-	free(dirnameW);
 #else	/* !IBM */
-	if (mkdir(dirname, 0777) != 0 && errno != EEXIST) {
+	if (mkdir(dirname, 0777) == 0)
+		return (B_TRUE);
+	if (errno != EEXIST) {
 		logMsg("Error creating directory %s: %s", dirname,
 		    strerror(errno));
 		return (B_FALSE);
 	}
 #endif	/* !IBM */
-	return (B_TRUE);
+	bool_t isdir;
+	return (file_exists(dirname, &isdir) && isdir);
 }
 
 bool_t
 create_directory_recursive(const char *dirname)
 {
-	char *partname = safe_calloc(1, strlen(dirname) + 1);
-
-	for (const char *start = dirname, *end = strchr(&dirname[1], DIRSEP);
-	    end != NULL; start = end, end = strchr(&start[1], DIRSEP)) {
-		strncat(partname, start, end - start);
-		if (!create_directory(partname))
-			return (B_FALSE);
+	if (dirname == NULL || *dirname == '\0')
+		return (B_FALSE);
+	char *part = safe_strdup(dirname);
+	char *start = part + 1;
+	bool_t ok = B_FALSE;
+#if IBM
+	fix_pathsep(part);
+	if (part[1] == ':' && part[2] == DIRSEP)
+		start = part + 3;
+	else if (part[0] == DIRSEP && part[1] == DIRSEP) {
+		char *share = strchr(part + 2, DIRSEP);
+		if (share == NULL || share == part + 2 || share[1] == '\0')
+			goto done;
+		start = strchr(share + 1, DIRSEP);
+		if (start == NULL)
+			start = part + strlen(part);
+		else
+			start++;
 	}
-
-	free(partname);
-
-	return (create_directory(dirname));
+#endif
+	for (char *end = strchr(start, DIRSEP); end != NULL;
+	    end = strchr(end + 1, DIRSEP)) {
+		*end = '\0';
+		if (!create_directory(part))
+			goto done;
+		*end = DIRSEP;
+	}
+	ok = create_directory(part);
+done:
+	free(part);
+	return (ok);
 }
 
 bool_t
 remove_file(const char *filename, bool_t notfound_ok)
 {
 #if	IBM
-	unsigned l = strlen(filename) + 1;
-	WCHAR *filenameT = safe_calloc(l, sizeof (*filenameT));
+	WCHAR *filenameT = wide_path(filename, 0);
 	DWORD error;
 
-	MultiByteToWideChar(CP_UTF8, 0, filename, -1, filenameT, l);
+	if (filenameT == NULL)
+		return (B_FALSE);
 	if (!DeleteFileW(filenameT) && ((error = GetLastError()) !=
 	    ERROR_FILE_NOT_FOUND || !notfound_ok)) {
 		win_perror(error, "Cannot remove file %s", filename);
@@ -218,6 +267,10 @@ win_perror(DWORD err, const char *fmt, ...)
 	va_start(ap, fmt);
 	len = vsnprintf(NULL, 0, fmt, ap);
 	va_end(ap);
+	if (len < 0 || len == INT_MAX) {
+		logMsg("Windows error %lu", (unsigned long)err);
+		return;
+	}
 	caller_msg = safe_malloc(len + 1);
 	va_start(ap, fmt);
 	vsnprintf(caller_msg, len + 1, fmt, ap);
@@ -227,8 +280,12 @@ win_perror(DWORD err, const char *fmt, ...)
 	    FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
 	    NULL, err, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
 	    (LPSTR)&win_msg, 0, NULL);
-	strip_space(win_msg);
-	logMsg("%s: %s", caller_msg, win_msg);
+	if (win_msg != NULL) {
+		strip_space(win_msg);
+		logMsg("%s: %s", caller_msg, win_msg);
+	} else {
+		logMsg("%s: Windows error %lu", caller_msg, (unsigned long)err);
+	}
 
 	free(caller_msg);
 	LocalFree(win_msg);
@@ -237,12 +294,14 @@ win_perror(DWORD err, const char *fmt, ...)
 DIR *
 opendir(const char *path)
 {
-	DIR	*dirp = safe_calloc(1, sizeof (*dirp));
-	unsigned l = strlen(path) + 3;	/* For '\*' at the end */
-	WCHAR	*pathT = safe_calloc(l, sizeof (*pathT));
-
-	MultiByteToWideChar(CP_UTF8, 0, path, -1, pathT, l);
-	StringCchCatW(pathT, l, L"\\*");
+	WCHAR *pathT = wide_path(path, 2);
+	if (pathT == NULL)
+		return (NULL);
+	DIR *dirp = safe_calloc(1, sizeof (*dirp));
+	size_t len = wcslen(pathT);
+	if (pathT[len - 1] != '\\' && pathT[len - 1] != '/')
+		pathT[len++] = '\\';
+	pathT[len] = '*';
 	dirp->handle = FindFirstFileW(pathT, &dirp->find_data);
 	if (dirp->handle == INVALID_HANDLE_VALUE) {
 		win_perror(GetLastError(), "Cannot open directory %s", path);
@@ -258,16 +317,17 @@ opendir(const char *path)
 struct dirent *
 readdir(DIR *dirp)
 {
-	/* First call to readdir retrieves what we got from FindFirstFile */
-	if (!dirp->first) {
-		if (FindNextFileW(dirp->handle, &dirp->find_data) == 0)
+	for (;;) {
+		if (!dirp->first &&
+		    !FindNextFileW(dirp->handle, &dirp->find_data))
 			return (NULL);
-	} else {
 		dirp->first = B_FALSE;
+		if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
+		    dirp->find_data.cFileName, -1, dirp->de.d_name,
+		    sizeof (dirp->de.d_name), NULL, NULL))
+			return (&dirp->de);
+		logMsg("Skipping directory entry with invalid UTF-16 name");
 	}
-	WideCharToMultiByte(CP_UTF8, 0, dirp->find_data.cFileName, -1,
-	    dirp->de.d_name, sizeof (dirp->de.d_name), NULL, NULL);
-	return (&dirp->de);
 }
 
 void
@@ -280,50 +340,57 @@ closedir(DIR *dirp)
 int
 stat(const char *pathname, struct stat *buf)
 {
-	FILETIME	wtime, atime;
-	HANDLE		fh = INVALID_HANDLE_VALUE;
-	unsigned	l = strlen(pathname) + 1;
-	WCHAR		*pathnameT = safe_calloc(l, sizeof (*pathnameT));
-	LARGE_INTEGER	sz;
+	WIN32_FILE_ATTRIBUTE_DATA attrs;
+	WCHAR *pathnameT = wide_path(pathname, 0);
 	ULARGE_INTEGER	ftime;
-	bool_t		isdir;
-
-	if (!file_exists(pathname, &isdir)) {
-		errno = ENOENT;
-		goto errout;
+	if (pathnameT == NULL)
+		return (-1);
+	if (!GetFileAttributesExW(pathnameT, GetFileExInfoStandard, &attrs)) {
+		DWORD err = GetLastError();
+		free(pathnameT);
+		errno = (err == ERROR_FILE_NOT_FOUND ||
+		    err == ERROR_PATH_NOT_FOUND) ? ENOENT : EACCES;
+		return (-1);
 	}
-	MultiByteToWideChar(CP_UTF8, 0, pathname, -1, pathnameT, l);
-	fh = CreateFileW(pathnameT, (!isdir ? FILE_READ_ATTRIBUTES : 0) |
-	    GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	if (fh == INVALID_HANDLE_VALUE ||
-	    !GetFileTime(fh, NULL, &atime, &wtime) ||
-	    (!isdir && !GetFileSizeEx(fh, &sz))) {
-		win_perror(GetLastError(), "Cannot stat %s", pathname);
-		errno = EACCES;
-		goto errout;
+	/* Match POSIX stat: an updated WED target invalidates its routes. */
+	if (attrs.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+		HANDLE target = CreateFileW(pathnameT, FILE_READ_ATTRIBUTES,
+		    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		    NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+		BY_HANDLE_FILE_INFORMATION info;
+		if (target == INVALID_HANDLE_VALUE ||
+		    !GetFileInformationByHandle(target, &info)) {
+			DWORD err = GetLastError();
+			if (target != INVALID_HANDLE_VALUE)
+				CloseHandle(target);
+			free(pathnameT);
+			errno = (err == ERROR_FILE_NOT_FOUND ||
+			    err == ERROR_PATH_NOT_FOUND) ? ENOENT : EACCES;
+			return (-1);
+		}
+		CloseHandle(target);
+		attrs.dwFileAttributes = info.dwFileAttributes;
+		attrs.nFileSizeHigh = info.nFileSizeHigh;
+		attrs.nFileSizeLow = info.nFileSizeLow;
+		attrs.ftLastAccessTime = info.ftLastAccessTime;
+		attrs.ftLastWriteTime = info.ftLastWriteTime;
 	}
-	if (isdir)
-		buf->st_size = 0;
-	else
-		buf->st_size = sz.QuadPart;
+	free(pathnameT);
+	memset(buf, 0, sizeof (*buf));
+	ftime.LowPart = attrs.nFileSizeLow;
+	ftime.HighPart = attrs.nFileSizeHigh;
+	buf->st_size = (attrs.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ?
+	    0 : ftime.QuadPart;
 
-	ftime.LowPart = atime.dwLowDateTime;
-	ftime.HighPart = atime.dwHighDateTime;
+	ftime.LowPart = attrs.ftLastAccessTime.dwLowDateTime;
+	ftime.HighPart = attrs.ftLastAccessTime.dwHighDateTime;
 	buf->st_atime = ftime.QuadPart / 10000000ull - 11644473600ull;
 
-	ftime.LowPart = wtime.dwLowDateTime;
-	ftime.HighPart = wtime.dwHighDateTime;
+	ftime.LowPart = attrs.ftLastWriteTime.dwLowDateTime;
+	ftime.HighPart = attrs.ftLastWriteTime.dwHighDateTime;
 	buf->st_mtime = ftime.QuadPart / 10000000ull - 11644473600ull;
 
-	CloseHandle(fh);
-	free(pathnameT);
 	return (0);
-errout:
-	if (fh != INVALID_HANDLE_VALUE) {
-		CloseHandle(fh);
-	}
-	free(pathnameT);
-	return (-1);
 }
 
 #endif

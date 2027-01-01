@@ -36,7 +36,7 @@ extern "C" {
 #define win_perror bp_support_win_perror
 /* A minimally compatible POSIX-style directory reading implementation */
 struct dirent {
-	char		d_name[256];
+	char		d_name[3 * MAX_PATH + 1];
 };
 typedef struct {
 	HANDLE		handle;

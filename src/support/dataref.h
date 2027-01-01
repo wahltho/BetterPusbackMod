@@ -515,12 +515,16 @@ API_EXPORT void dr_setvf32_impl(const dr_t *dr, DR_DEBUG_VARS, float *ff,
  * @param __cap The capacity of the buffer in `__str` in bytes. The function
  *	will never write more than `__cap` bytes, including the terminating
  *	NUL character.
- * @return The number of bytes required to hold the returned string,
- *	including the terminating NUL byte.
+ * @return With zero capacity, the required size including the terminating
+ *	NUL byte. Otherwise, the size of the stored string including its NUL,
+ *	after truncation if necessary. Zero indicates an invalid request or
+ *	a failed size query.
  *
  * Example of how to read a string of unknown length:
  *```
  *	int len = dr_gets(dataref, NULL, 0);
+ *	if (len == 0)
+ *		return;
  *	char *str = safe_malloc(len);
  *	dr_gets(dataref, str, len);
  *```

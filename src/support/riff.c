@@ -44,6 +44,8 @@
 void
 riff_free_chunk(riff_chunk_t *c)
 {
+	if (c == NULL)
+		return;
 	if (c->fourcc == RIFF_ID || c->fourcc == LIST_ID) {
 		for (riff_chunk_t *sc = list_head(&c->subchunks); sc != NULL;
 		    sc = list_head(&c->subchunks)) {
@@ -151,12 +153,13 @@ riff_chunk_t *
 riff_parse(uint32_t filetype, uint8_t *buf, size_t bufsz)
 {
 	bool_t bswap;
-	const uint32_t *buf32 = (uint32_t *)buf;
+	uint32_t buf32[3];
 	uint32_t ftype;
 
 	/* check the buffer isn't too small to be a valid RIFF file */
-	if (bufsz < 3 * sizeof (uint32_t))
+	if (buf == NULL || bufsz < sizeof (buf32))
 		return (NULL);
+	memcpy(buf32, buf, sizeof (buf32));
 
 	/* make sure the header signature matches & determine endianness */
 	if (buf32[0] == RIFF_ID)
@@ -200,7 +203,7 @@ riff_find_chunk(riff_chunk_t *topchunk, ...)
 		ASSERT(fourcc != LIST_ID && fourcc != RIFF_ID);
 		if (topchunk->fourcc != LIST_ID &&
 		    topchunk->fourcc != RIFF_ID)
-			return (NULL);
+			goto not_found;
 		for (sc = list_head(&topchunk->subchunks); sc != NULL;
 		    sc = list_next(&topchunk->subchunks, sc)) {
 			if (sc->fourcc == fourcc || (sc->listcc == fourcc &&
@@ -208,7 +211,7 @@ riff_find_chunk(riff_chunk_t *topchunk, ...)
 				break;
 		}
 		if (sc == NULL)
-			return (NULL);
+			goto not_found;
 		topchunk = sc;
 	}
 	va_end(ap);
@@ -216,6 +219,9 @@ riff_find_chunk(riff_chunk_t *topchunk, ...)
 	ASSERT(topchunk != NULL);
 
 	return (topchunk);
+not_found:
+	va_end(ap);
+	return (NULL);
 }
 
 /* BPB P1-P5 support adaptations by wahltho (2026); see support/README.md. */

@@ -73,9 +73,23 @@ input, and uses SDK/OpenAL spies.
 against the independent hash-locked dependency targets, including the
 two's-complement compiler option for the retained fixed-point MP3 decoder.
 
-This is the support-module gate, not the full controller or simulator
-acceptance gate. The P5 integration tests must also drive the actual
-product controller and owner lifecycle code through these adapters. Native
-Windows execution and the final all-platform standalone dependency/link
-audit remain mandatory. No Windows native acceptance is implied by a
-MinGW syntax check. The currently deployed BPB is unchanged.
+## Boundary checks
+
+Run `python3 tests/run_support_bounds_tests.py --sanitize` on macOS and
+Linux. For Windows, run without sanitizers in the Windows environment, or
+use the project MinGW toolchain with `--emit-windows PATH.exe` and execute
+the result on Windows with a fresh empty scratch directory as argument.
+Compilation alone does not count as execution.
+
+The boundary tests complement the pinned reference traces. They cover
+SDK array ranges and size queries, text and configuration parsing, Base64,
+paths and directory creation, invalid geometry, unaligned RIFF data,
+container ownership and deterministic CRC/RNG behavior. The audio checks
+include malformed PCM, Opus link changes and cleanup after OpenAL failures.
+The ACF reader and outline have a separate `run_aircraft_file_tests.py` gate.
+
+The intrusive containers, registry and CRC/RNG still require a single owner
+and valid object lifetimes. Allocation helpers intentionally fail fast on
+out-of-memory. Callers must supply the documented buffer capacities; SDK
+providers must honor the requested write limits. Tests use SDK and OpenAL
+spies and do not replace the product link audit or simulator acceptance.

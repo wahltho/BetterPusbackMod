@@ -159,13 +159,26 @@ openal_list_output_devs(size_t *num_p)
 
 	for (const char *device = alcGetString(NULL, ALC_ALL_DEVICES_SPECIFIER);
 	    device != NULL && *device != 0; device += strlen(device) + 1) {
-		devs = realloc(devs, (num + 1) * sizeof (*devs));
+		if (num == SIZE_MAX / sizeof (*devs))
+			goto failure;
+		char **next = realloc(devs, (num + 1) * sizeof (*devs));
+		if (next == NULL)
+			goto failure;
+		devs = next;
 		devs[num] = strdup(device);
+		if (devs[num] == NULL)
+			goto failure;
 		num++;
 	}
 
 	*num_p = num;
 	return (devs);
+failure:
+	while (num != 0)
+		free(devs[--num]);
+	free(devs);
+	*num_p = 0;
+	return (NULL);
 }
 
 alc_t *
@@ -273,7 +286,7 @@ static bool_t
 check_audio_fmt(const wav_fmt_hdr_t *fmt, const char *filename)
 {
 	/* format support check */
-	if (fmt->datafmt != 1 ||
+	if (fmt->datafmt != 1 || fmt->srate == 0 || fmt->srate > INT_MAX ||
 	    (fmt->n_channels != 1 && fmt->n_channels != 2) ||
 	    (fmt->bps != 8 && fmt->bps != 16)) {
 		logMsg("Error loading WAV file \"%s\": unsupported audio "
@@ -549,7 +562,8 @@ wav_load_wav(const char *filename, alc_t *alc)
 	 */
 	sample_sz = (wav->fmt.n_channels * wav->fmt.bps) / 8;
 	chunk = riff_find_chunk(riff, DATA_ID, 0);
-	if (chunk == NULL || (chunk->datasz & (sample_sz - 1)) != 0) {
+	if (chunk == NULL || chunk->datasz == 0 ||
+	    (chunk->datasz & (sample_sz - 1)) != 0) {
 		logMsg("Error loading WAV file %s: `data' chunk missing or "
 		    "contains bad number of samples.", filename);
 		goto errout;
@@ -559,10 +573,11 @@ wav_load_wav(const char *filename, alc_t *alc)
 
 	/* BSWAP the samples if necessary */
 	if (riff->bswap && wav->fmt.bps == 16) {
-		for (uint16_t *s = (uint16_t *)chunk->data;
-		    (uint8_t *)s < chunk->data + chunk->datasz;
-		    s++)
-			*s = BSWAP16(*s);
+		for (size_t i = 0; i < chunk->datasz; i += 2) {
+			uint8_t byte = chunk->data[i];
+			chunk->data[i] = chunk->data[i + 1];
+			chunk->data[i + 1] = byte;
+		}
 	}
 
 	if (!wav_gen_al_bufs(wav, chunk->data, chunk->datasz, filename))
@@ -593,6 +608,8 @@ errout:
 wav_t *
 wav_load(const char *filename, const char *descr_name, alc_t *alc)
 {
+	if (filename == NULL || descr_name == NULL || alc == NULL)
+		return (NULL);
 	const char *dot = strrchr(filename, '.');
 	wav_t *wav;
 
@@ -609,6 +626,10 @@ wav_load(const char *filename, const char *descr_name, alc_t *alc)
 	}
 	if (wav != NULL) {
 		wav->name = strdup(descr_name);
+		if (wav->name == NULL) {
+			wav_free(wav);
+			return (NULL);
+		}
 
 		/* set up some defaults */
 		wav->cone_outer = 360;

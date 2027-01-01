@@ -119,7 +119,7 @@ list_create(list_t *list, size_t size, size_t offset)
 {
 	ASSERT(list);
 	ASSERT(size > 0);
-	ASSERT(size >= offset + sizeof (list_node_t));
+	ASSERT(offset <= size && size - offset >= sizeof (list_node_t));
 
 	list->list_size = size;
 	list->list_offset = offset;
@@ -420,6 +420,8 @@ list_get_i(const list_t *list, size_t i)
 
 	ASSERT(list != NULL);
 	ASSERT(i < list_count(list));
+	if (i >= list_count(list))
+		return (NULL);
 
 	obj = list_head(list);
 	for (unsigned j = 0; j < i; j++)
@@ -445,6 +447,8 @@ list_move_tail(list_t *dst, list_t *src)
 
 	ASSERT(dst->list_size == src->list_size);
 	ASSERT(dst->list_offset == src->list_offset);
+	if (src == dst)
+		return;
 
 	if (list_empty(src))
 		return;
