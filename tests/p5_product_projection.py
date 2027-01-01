@@ -23,6 +23,23 @@ def reverse_p5(relative_path, source):
         key = "src/" + key
     if key in PROJECTIONS and source.endswith(CONTRIBUTOR_NOTICE):
         source = source[:-len(CONTRIBUTOR_NOTICE)]
+    if key == "src/xplane.c":
+        # Reverse only the two cache logging changes from 2ff73db.
+        start = '    cache_report(_("Checking airport cache"));\n'
+        start += '    cache_service = bp_airport_cache_start(bp_xpdir, plugin_binary, cache_force);\n'
+        start += '    if (cache_service != NULL) {\n'
+        prepared = """        // The first flight loop can arrive much later than synchronous loading.
+        const char *prepared = bp_airport_cache_prepared_message(cache_service);
+        if (prepared != NULL)
+            logMsg(BP_INFO_LOG "Airport cache: %s", prepared);
+"""
+        poll = "    if (state != BP_CACHE_READY && message != NULL && message[0] != '\\0')\n"
+        if start + prepared in source or poll in source:
+            if source.count(start + prepared) != 1 or source.count(poll) != 1:
+                raise AssertionError(f"{key}: incomplete cache logging projection")
+            source = source.replace(start + prepared,
+                start.split("\n", 1)[1] + '        cache_report(_("Checking airport cache"));\n', 1)
+            source = source.replace(poll, "    if (message != NULL && message[0] != '\\0')\n", 1)
     for edit in PROJECTIONS.get(key, []):
         if source.count(edit["after"]) != 1:
             raise AssertionError(f"{key}: P5 projection is not an exact unique match")
