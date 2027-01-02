@@ -14,6 +14,8 @@ def reverse_delta(path, source, filename):
 
 
 def without_runtime_optimizations(path, source):
+    if Path(path).name == "cfg.cpp" and "automatic_update_check" in source:
+        source = reverse_delta(path, source, "automatic_update_check_delta.json")
     source = without_plugin_exclusion(path, source)
     return reverse_delta(path, source, "runtime_optimization_delta.json")
 

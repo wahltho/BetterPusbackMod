@@ -402,6 +402,12 @@ msgstr ""
 msgid "Fast Ground Handling"
 msgstr ""
 
+msgid "Automatic Update Check"
+msgstr ""
+
+msgid "Check GitHub for new Better Pushback releases on startup or reload. Turn this off to hide the planner notice. SkunkCrafts is unaffected."
+msgstr ""
+
 msgid "Tug model"
 msgstr ""
 

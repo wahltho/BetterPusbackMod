@@ -1,0 +1,32 @@
+{
+  "cfg.cpp": [
+    [
+      "void fetchGitVersion(void);\n\nconst char *ground_crew_audio_volume_tooltip =\n    \"Ground crew audio relative default audio volume:\\n\"\n",
+      "void fetchGitVersion(void);\n\nstatic bool_t automatic_update_check_enabled(void) {\n  bool_t enabled = B_TRUE;\n  if (bp_conf != NULL)\n    (void)conf_get_b(bp_conf, \"automatic_update_check\", &enabled);\n  return enabled;\n}\n\nstatic void check_for_updates_on_startup(void) {\n  gitHubVersion = {};\n  if (automatic_update_check_enabled())\n    fetchGitVersion();\n}\n\nconst char *automatic_update_check_tooltip =\n    \"Check GitHub for new Better Pushback releases on startup or reload. \"\n    \"Turn this off to hide the planner notice. SkunkCrafts is unaffected.\";\n\nconst char *ground_crew_audio_volume_tooltip =\n    \"Ground crew audio relative default audio volume:\\n\"\n"
+    ],
+    [
+      "  bool_t legacy_routes;\n  bool_t fast_ground_handling;\n  int pushback_speed_selection;\n/* BP_TUG_SELECTION_BEGIN */\n",
+      "  bool_t legacy_routes;\n  bool_t fast_ground_handling;\n  bool automatic_update_check;\n  int pushback_speed_selection;\n/* BP_TUG_SELECTION_BEGIN */\n"
+    ],
+    [
+      "  legacy_routes = bp_legacy_routes();\n  fast_ground_handling = bp_fast_ground_handling();\n  const double speed_factor = bp_pushback_speed_factor();\n  pushback_speed_selection = (speed_factor == 2.0 ? 2 :\n",
+      "  legacy_routes = bp_legacy_routes();\n  fast_ground_handling = bp_fast_ground_handling();\n  automatic_update_check = automatic_update_check_enabled();\n  const double speed_factor = bp_pushback_speed_factor();\n  pushback_speed_selection = (speed_factor == 2.0 ? 2 :\n"
+    ],
+    [
+      "        }\n\n        if (xp11_only) {\n          ImGui::TableNextRow();\n",
+      "        }\n\n        ImGui::TableNextRow();\n        ImGui::TableNextColumn();\n        ImGui::Text(\"%s\", _(\"Automatic Update Check\"));\n        Tooltip(_(automatic_update_check_tooltip));\n        ImGui::TableNextColumn();\n        (void)ImGui::Checkbox(\"##automatic_update_check\", &automatic_update_check);\n\n        if (xp11_only) {\n          ImGui::TableNextRow();\n"
+    ],
+    [
+      "        tug_model.empty() ? NULL : tug_model.c_str());\n/* BP_TUG_SELECTION_END */\n  if (!bp_conf_save())\n    return;\n  SetVisible(B_FALSE);\n  set_pref_widget_status(B_FALSE);\n",
+      "        tug_model.empty() ? NULL : tug_model.c_str());\n/* BP_TUG_SELECTION_END */\n  const bool_t previous_update_check = automatic_update_check_enabled();\n  conf_set_b(bp_conf, \"automatic_update_check\", automatic_update_check);\n  if (!bp_conf_save()) {\n    conf_set_b(bp_conf, \"automatic_update_check\", previous_update_check);\n    return;\n  }\n  if (!automatic_update_check)\n    gitHubVersion = {};\n  SetVisible(B_FALSE);\n  set_pref_widget_status(B_FALSE);\n"
+    ],
+    [
+      "  }\n\n  fetchGitVersion();\n  return (B_TRUE);\n}\n",
+      "  }\n\n  check_for_updates_on_startup();\n  return (B_TRUE);\n}\n"
+    ],
+    [
+      "  CURL *curl_handle;\n  CURLcode res;\n  gitHubVersion.new_version_available = B_FALSE;\n  struct curl_memory response = {0};\n\n",
+      "  CURL *curl_handle;\n  CURLcode res;\n  struct curl_memory response = {0};\n\n"
+    ]
+  ]
+}
