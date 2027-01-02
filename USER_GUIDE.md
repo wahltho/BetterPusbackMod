@@ -381,8 +381,8 @@ active pushback or route planning. The read-only dataref
 `bp/airport_cache_ready` is 1 only when the catalog and operational plugin
 are ready for use.
 
-The shared `Output` and `caches` folders need not belong to the current user.
-Better Pushback still checks ownership of its own cache folder and files.
+The cache folders and files need not belong to the current user. X-Plane
+must have permission to read and update the cache.
 On Linux and macOS, the cache path must not be group- or world-writable
 below the simulator root. For access errors, check the `Airport cache:`
 line in `Log.txt` for the affected path and reason.

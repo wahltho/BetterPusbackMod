@@ -18,7 +18,7 @@ as redistribution permission.
 | `inspect`, `absent`, `metadata`, `SourceFile`, `enumerate`, `read_line` | `zibomod.cpp:23251-23376` | Independent read-access / pre-post metadata checks; CDDL-1.0 |
 | `discover_apt`, `discover_cifp`, `discover_guard`, `revalidate` | `zibomod.cpp:23381-23448`; pinned libacfutils airportdb.c selection / AIRAC behavior | Independent BPB-specific policy; CDDL-1.0 |
 | `Writer`, `Reader`, `digest`, `plan_key`, section codecs, `encode`, `decode` | `source_data_cache.inc:30-86,179-242,244-415,521ff`, history 9f10159d | Independent BPB format, checks and domain-separated FNV-1a; CDDL-1.0 |
-| `CacheHandle`, `CacheFiles`, private file-token / owner helpers | `source_data_cache.inc`, history 9f10159d; `zibomod.cpp:24914-25070` | Independent OS lock, single-file candidate and atomic publish; CDDL-1.0 |
+| `CacheHandle`, `CacheFiles`, private file-token helpers | `source_data_cache.inc`, history 9f10159d; `zibomod.cpp:24914-25070` | Independent OS lock, single-file candidate and atomic publish; CDDL-1.0 |
 | `prepare_cache`, `Transaction::publish`, parse/reuse helpers | Stage B design 3.3, 5.1-5.2 | Independent BPB transaction, no Zibo policy; CDDL-1.0 |
 | `airport_catalog_cache_driver.cpp`, runner | Stage B design test matrix | Independent actual-parser fixtures; CDDL-1.0 |
 
@@ -73,7 +73,7 @@ as redistribution permission.
   successful transaction retains the writer lock through DONE until worker
   destruction. Known source mutations are prefixed `RETRY:`; writer
   contention is `BUSY:`. No change to protocol/service ownership.
-* Windows uses FileIdInfo, UTF-16 paths and owner/reparse checks; unsupported
+* Windows uses FileIdInfo, UTF-16 paths and reparse checks; unsupported
   identities/metadata fail closed. POSIX uses directory-relative nofollow
   operations and flock. Windows ReplaceFileW has no supported directory
   fsync; replacement is flushed and errors after replacement are reported

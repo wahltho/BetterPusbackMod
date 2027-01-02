@@ -59,8 +59,6 @@ def checksum(data):
 
 
 def windows_cache_access_tests(exe, base):
-    subprocess.run([str(exe), "owner-errors"], check=True, timeout=30)
-
     def transaction(root, operation, target=""):
         proc = subprocess.run([str(exe), "cache-files", operation, target],
                               input=root.as_posix() + "\n", text=True, encoding="utf-8",
@@ -127,7 +125,7 @@ def windows_cache_access_tests(exe, base):
     private = root / "Output/caches/BetterPushbackAirports.v2.cache"
     for path in (private, private / "writer.lock", private / "catalog.bpb"):
         with deny_read_control(path):
-            transaction(root, "reject", path.relative_to(root).as_posix())
+            transaction(root, "reload", path.relative_to(root).as_posix())
         transaction(root, "reload")
     root = base / "XP junction"
     output = root / "Output"
@@ -141,7 +139,7 @@ def windows_cache_access_tests(exe, base):
         assert not any(destination.iterdir())
     finally:
         (output / "caches").rmdir()
-    print("Windows cache root identity, owner diagnostics, READ_CONTROL and junction fixtures passed")
+    print("Windows cache root identity, denied READ_CONTROL and junction fixtures passed")
 
 
 def run_tests(exe, base):
@@ -227,7 +225,7 @@ def run_tests(exe, base):
         assert p.returncode == code, (out, err, p.returncode)
         return out
 
-    # Test the real UID boundary on a disposable filesystem when privileged.
+    # Test differing UIDs on a disposable filesystem when privileged.
     # The driver also exercises the policy without chown on unprivileged hosts.
     if os.name == "posix" and os.geteuid() == 0:
         for parent in (root / "Output", own.parent):
@@ -250,18 +248,19 @@ def run_tests(exe, base):
             for path in (own, own / "writer.lock", catalog):
                 os.chown(path, 12345, -1)
                 try:
-                    assert "cache owner is not current user: " + str(path.resolve()) in invoke(result=2)
+                    assert expect(invoke(), "HIT", (0, 0), 2) == first
                 finally:
                     os.chown(path, os.geteuid(), -1)
                 assert snapshot() == committed
             p, _ = paused("grant", force=True)
             os.chown(own, 12345, -1)
             try:
-                assert "cache owner is not current user: " + str(own.resolve()) in resume(p, 3)
-                assert snapshot() == committed
+                assert "PUBLISHED" in resume(p, 0)
+                assert expect(invoke(), "HIT", (0, 0), 2) == first
             finally:
                 os.chown(own, os.geteuid(), -1)
-            print("POSIX foreign UID cold, warm, forced rebuild and private rejection passed")
+            committed = snapshot()
+            print("POSIX foreign UID cold, warm, forced rebuild and publication passed")
         for path, mode in ((root / "Output", 0o775), (own.parent, 0o777), (own, 0o775)):
             original = stat.S_IMODE(path.stat().st_mode)
             path.chmod(mode)
