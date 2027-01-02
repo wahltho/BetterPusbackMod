@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from p5_product_projection import reverse_p5
+from p5_product_projection import reverse_p5, without_language_validation
 from trace_source import without_trace, without_gear_trace, without_runtime_optimizations
 from run_pushback_speed_tests import definitions
 from towbar_source import without_towbar
@@ -38,12 +38,12 @@ for name in ("bp.c", "cfg.cpp"):
     current = without_terminal_crawl(name, (repo / "src" / name).read_text())
     baseline = subprocess.check_output(["git", "show", f"d743b4b:src/{name}"],
                                        cwd=repo, text=True)
-    assert without_runtime_optimizations(name, current) == baseline, name
+    assert without_language_validation("src/" + name, without_runtime_optimizations(name, current)) == baseline, name
 for name in ("bp.c", "trace.cpp", "trace.h"):
     current = without_terminal_crawl(name, (repo / "src" / name).read_text())
     baseline = subprocess.check_output(["git", "show", f"65b2f00:src/{name}"],
                                        cwd=repo, text=True)
-    assert without_gear_trace(name, current) == baseline, name
+    assert without_language_validation("src/" + name, without_gear_trace(name, current)) == baseline, name
 for name in ("bp.c", "driving.c", "xplane.c"):
     current = without_towbar(without_route_feasibility(name, reverse_p5(name, (repo / "src" / name).read_text())))
     baseline = subprocess.check_output(["git", "show", f"6811a0a:src/{name}"],

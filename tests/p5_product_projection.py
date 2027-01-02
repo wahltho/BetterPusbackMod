@@ -11,6 +11,20 @@ PROJECTIONS = json.loads(
 CONTRIBUTOR_NOTICE = "\n/* P5 include/diagnostic adaptation by wahltho (2026). */\n"
 
 
+def without_language_validation(key, source):
+    if key not in ("src/bp.c", "src/cfg.cpp") or "lang_pref_from_int(" not in source:
+        return source
+    for after, before in (
+        ("int lang_pref", "lang_pref_t lang_pref"),
+        ("lang_pref_from_int(lang_pref)", "lang_pref"),
+        ('"lang_pref", &lang_pref', '"lang_pref", (int *) &lang_pref' if key == "src/bp.c"
+            else '"lang_pref", (int *)&lang_pref'),
+    ):
+        assert source.count(after) == 1, (key, after)
+        source = source.replace(after, before, 1)
+    return source
+
+
 def reverse_p5(relative_path, source):
     # Historical P5 and pre-P5 comparisons must exclude the subsequent,
     # separately tested manual towbar patch before undoing P5's changes.
@@ -48,15 +62,7 @@ def reverse_p5(relative_path, source):
         source = subprocess.check_output(
             ["git", "-C", str(ROOT), "show", "6309a3f:src/acf_outline.c"], text=True
         ).removesuffix(CONTRIBUTOR_NOTICE)
-    if key in ("src/bp.c", "src/cfg.cpp") and "lang_pref_from_int(" in source:
-        for after, before in (
-            ("int lang_pref", "lang_pref_t lang_pref"),
-            ("lang_pref_from_int(lang_pref)", "lang_pref"),
-            ('"lang_pref", &lang_pref', '"lang_pref", (int *) &lang_pref' if key == "src/bp.c"
-                else '"lang_pref", (int *)&lang_pref'),
-        ):
-            assert source.count(after) == 1, (key, after)
-            source = source.replace(after, before, 1)
+    source = without_language_validation(key, source)
     if key == "src/msg.h" and "lang_pref_from_int(" in source:
         helper = """
 static inline lang_pref_t
