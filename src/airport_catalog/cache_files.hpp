@@ -369,7 +369,7 @@ public:
     }
 };
 
-enum class CacheObject { root, directory, file };
+enum class CacheObject { directory, file };
 
 inline void check_stat(const struct stat &s, CacheObject object, const std::string &path)
 {
@@ -377,8 +377,6 @@ inline void check_stat(const struct stat &s, CacheObject object, const std::stri
     if (file ? !S_ISREG(s.st_mode) : !S_ISDIR(s.st_mode))
         fail("unsafe cache object type: " + path);
     if (file && s.st_nlink != 1) fail("unsafe cache hardlink: " + path);
-    if (!file && object != CacheObject::root && (s.st_mode & (S_IWGRP | S_IWOTH)))
-        fail("cache directory writable by group or others: " + path);
 }
 
 inline FileToken file_token(int fd, CacheObject object, const std::string &path)
@@ -471,30 +469,24 @@ class CacheFiles {
         } catch (...) { closedir(d); throw; }
         if (closedir(d)) cache_os_error("close orphan scan");
     }
-    struct Directory {
-        const char *name;
-        CacheObject object;
-    };
-    static const std::array<Directory, 3> &directories() {
-        static const std::array<Directory, 3> chain = {{
-            {"Output", CacheObject::directory},
-            {"caches", CacheObject::directory},
-            {"BetterPushbackAirports.v2.cache", CacheObject::directory}
+    static const std::array<const char *, 3> &directories() {
+        static const std::array<const char *, 3> chain = {{
+            "Output", "caches", "BetterPushbackAirports.v2.cache"
         }};
         return chain;
     }
     void check_directory_chain() const {
         std::string path = root_;
         for (size_t i = 0; i < directories().size(); ++i) {
-            const auto &entry = directories()[i];
-            path = join(path, entry.name);
+            const char *name = directories()[i];
+            path = join(path, name);
             struct stat s;
-            if (fstatat(dirs_[i].fd, entry.name, &s, AT_SYMLINK_NOFOLLOW)) {
+            if (fstatat(dirs_[i].fd, name, &s, AT_SYMLINK_NOFOLLOW)) {
                 const int e = errno;
                 cache_os_error("revalidate cache directory: " + path, e);
             }
-            check_stat(s, entry.object, path);
-            auto prior = cache_detail::file_token(dirs_[i + 1].fd, entry.object, path);
+            check_stat(s, CacheObject::directory, path);
+            auto prior = cache_detail::file_token(dirs_[i + 1].fd, CacheObject::directory, path);
             if (s.st_dev != prior.s.st_dev || s.st_ino != prior.s.st_ino)
                 fail("cache directory replaced: " + path);
         }
@@ -506,23 +498,23 @@ public:
             const int e = errno;
             cache_os_error("open cache root: " + root_, e);
         }
-        auto t = cache_detail::file_token(base.fd, CacheObject::root, root_);
+        auto t = cache_detail::file_token(base.fd, CacheObject::directory, root_);
         if ("posix:" + hex_number(t.s.st_dev) + hex_number(t.s.st_ino) != root.identity)
             fail("cache root changed before lock: " + root_);
         dirs_.push_back(std::move(base));
-        for (const auto &entry : directories()) {
-            directory_ = join(directory_, entry.name);
-            bool created = mkdirat(dir(), entry.name, 0700) == 0;
+        for (const char *name : directories()) {
+            directory_ = join(directory_, name);
+            bool created = mkdirat(dir(), name, 0700) == 0;
             if (!created && errno != EEXIST) {
                 const int e = errno;
                 cache_os_error("create cache directory: " + directory_, e);
             }
-            CacheHandle h(openat(dir(), entry.name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+            CacheHandle h(openat(dir(), name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
             if (h.fd < 0) {
                 const int e = errno;
                 cache_os_error("open cache directory: " + directory_, e);
             }
-            cache_detail::file_token(h.fd, entry.object, directory_);
+            cache_detail::file_token(h.fd, CacheObject::directory, directory_);
             if (created && fsync(dir())) cache_os_error("flush new cache directory parent");
             dirs_.push_back(std::move(h));
         }

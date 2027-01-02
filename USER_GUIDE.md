@@ -389,8 +389,8 @@ are ready for use.
 
 The cache folders and files need not belong to the current user. X-Plane
 must have permission to read and update the cache.
-On Linux and macOS, the cache path must not be group- or world-writable
-below the simulator root. For access errors, check the `Airport cache:`
+Shared directories are supported. Only trusted users should have write access.
+For access errors, check the `Airport cache:`
 line in `Log.txt` for the affected path and reason.
 If source contents are edited while preserving the source file identity
 and its size and modification time, use **Rebuild airport cache**.
